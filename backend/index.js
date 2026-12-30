@@ -41,13 +41,65 @@ import path from "path";
 const __envPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".env");
 dotenv.config({ path: __envPath });
 
+
 const app = express();
 
+// ==========================================
+// CORS CONFIGURATION
+// ==========================================
+
+const allowedOrigins = [
+  "http://localhost:5173",
+  "http://127.0.0.1:5173",
+
+  // Add your deployed frontend URL here
+  ...(process.env.CLIENT_URL || "")
+    .split(",")
+    .map(origin => origin.trim().replace(/\/$/, ""))
+    .filter(Boolean)
+];
+
 app.use(cors({
-  origin: process.env.CLIENT_URL || "http://localhost:5173",
+  origin: function (origin, callback) {
+
+    // Allow requests without an origin
+    // (Postman, Thunder Client, etc.)
+    if (!origin) {
+      return callback(null, true);
+    }
+
+    if (allowedOrigins.includes(origin)) {
+      return callback(null, true);
+    }
+
+    console.error("Blocked by CORS:", origin);
+
+    return callback(
+      new Error(`CORS blocked for origin: ${origin}`)
+    );
+
+  },
+
+  credentials: true,
+
+  methods: [
+    "GET",
+    "POST",
+    "PUT",
+    "PATCH",
+    "DELETE",
+    "OPTIONS"
+  ],
+
+  allowedHeaders: [
+    "Content-Type",
+    "Authorization"
+  ]
+
 }));
 
 app.use(express.json({ limit: "2mb" }));
+
 
 // ==========================================
 // 1. GRIEVANCE CATEGORIES
