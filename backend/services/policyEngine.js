@@ -284,63 +284,34 @@ export async function getActivePolicyState() {
 }
 
 /**
- * Resolve effective policy rule for a grievance given categoryId/category and taluka.
+ * Resolve effective policy rule strictly by validated categoryId and taluka.
+ * Returns null if categoryId is missing or not found in the active policy.
  */
-export function resolveEffectiveRule(policyState, { categoryId, category, taluka, description }) {
+export function resolveEffectiveRule(policyState, { categoryId, taluka }) {
   const categories = policyState?.categories || [];
   const localRules = policyState?.localRules || [];
   const fields = policyState?.fields || [];
   const departments = policyState?.departments || [];
 
-  let matchedCat = null;
-  if (categoryId) {
-    matchedCat = categories.find(
-      (c) => c.category_id.toUpperCase() === String(categoryId).toUpperCase()
-    );
+  if (!categoryId || typeof categoryId !== "string") {
+    return null;
   }
-  if (!matchedCat && description) {
-    const descLower = description.toLowerCase();
-    if (descLower.includes("pothole") || descLower.includes("road")) {
-      matchedCat = categories.find((c) => c.category_id === "C001");
-    } else if (descLower.includes("pipe") || descLower.includes("leak") || descLower.includes("water")) {
-      matchedCat = categories.find((c) => c.category_id === "C003");
-    } else if (descLower.includes("light") || descLower.includes("electric")) {
-      matchedCat = categories.find((c) => c.category_id === "C009");
-    } else if (descLower.includes("drain") || descLower.includes("sewer")) {
-      matchedCat = categories.find((c) => c.category_id === "C008");
-    } else if (descLower.includes("harass") || descLower.includes("safety")) {
-      matchedCat = categories.find((c) => c.category_id === "C017");
-    }
-  }
-  if (!matchedCat && category) {
-    const catLower = String(category).toLowerCase();
-    if (catLower === "electricity") {
-      matchedCat = categories.find((c) => c.category_id === "C009");
-    } else if (catLower === "harassment") {
-      matchedCat = categories.find((c) => c.category_id === "C017");
-    } else if (catLower === "scholarship") {
-      matchedCat = categories.find((c) => c.category_id === "C019");
-    } else {
-      matchedCat = categories.find(
-        (c) =>
-          c.category.toLowerCase().includes(catLower) ||
-          c.subcategory.toLowerCase().includes(catLower)
-      );
-    }
-  }
-  if (!matchedCat) {
-    matchedCat = categories.find((c) => c.category_id === "C001") || categories[0];
-  }
+
+  const matchedCat = categories.find(
+    (c) => c.category_id.toUpperCase() === categoryId.trim().toUpperCase()
+  );
 
   if (!matchedCat) return null;
 
   // Check local rule override for (category_id, taluka)
-  const talukaNorm = String(taluka || "Nanded").trim().toLowerCase();
-  const local = localRules.find(
-    (r) =>
-      r.category_id === matchedCat.category_id &&
-      String(r.taluka || "").trim().toLowerCase() === talukaNorm
-  );
+  const talukaNorm = String(taluka || "").trim().toLowerCase();
+  const local = talukaNorm
+    ? localRules.find(
+        (r) =>
+          r.category_id === matchedCat.category_id &&
+          String(r.taluka || "").trim().toLowerCase() === talukaNorm
+      )
+    : null;
 
   // Note: for Demo Check Extension 01 (pothole in Nanded), C001 + Nanded uses master rule unless local rule overrides it.
   const effectiveDeptId = local?.department_id || matchedCat.responsible_department_id;

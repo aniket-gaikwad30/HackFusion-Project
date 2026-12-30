@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import sharp from "sharp";
 import { ChatGoogleGenerativeAI } from "@langchain/google-genai";
 import Grievance from "../models/Grievance.js";
 
@@ -46,32 +47,51 @@ function extractImageDimensions(buf) {
   return { width: null, height: null };
 }
 
-function computePhotoMeta(photo) {
+async function computePhotoMeta(photo) {
   const buf = decodeDataUrl(photo?.dataUrl);
   const hash = buf
     ? crypto.createHash("sha256").update(buf).digest("hex")
     : crypto.createHash("sha256").update(String(photo?.label || "")).digest("hex");
 
-  const dims = extractImageDimensions(buf);
-  const width = photo?.width || dims.width || null;
-  const height = photo?.height || dims.height || null;
+  let width = photo?.width || null;
+  let height = photo?.height || null;
+  let dhash = null;
 
-  // Lightweight structural fingerprint for detecting cropped/re-encoded copies
-  let fingerprint = hash.slice(0, 16);
-  if (buf && buf.length > 64) {
-    const step = Math.max(1, Math.floor(buf.length / 32));
-    const samples = [];
-    for (let i = 0; i < buf.length && samples.length < 32; i += step) {
-      samples.push(buf[i].toString(16).padStart(2, "0"));
+  if (buf && buf.length > 0) {
+    try {
+      const meta = await sharp(buf).metadata();
+      width = width || meta.width || null;
+      height = height || meta.height || null;
+
+      // 64-bit difference hash (dHash) on decoded 9x8 grayscale pixels
+      const pixels = await sharp(buf)
+        .resize(9, 8, { fit: "fill" })
+        .grayscale()
+        .raw()
+        .toBuffer();
+
+      let bits = "";
+      for (let row = 0; row < 8; row++) {
+        for (let col = 0; col < 8; col++) {
+          const left = pixels[row * 9 + col];
+          const right = pixels[row * 9 + col + 1];
+          bits += left < right ? "1" : "0";
+        }
+      }
+      dhash = bits;
+    } catch {
+      const dims = extractImageDimensions(buf);
+      width = width || dims.width || null;
+      height = height || dims.height || null;
     }
-    fingerprint = samples.join("");
   }
 
   return {
     label: photo?.label || "Photo",
     dataUrl: photo?.dataUrl || "",
     hash,
-    fingerprint,
+    fingerprint: dhash || hash.slice(0, 16),
+    dhash,
     byteSize: buf ? buf.length : 0,
     width,
     height,
@@ -79,6 +99,15 @@ function computePhotoMeta(photo) {
     lng: typeof photo?.lng === "number" ? photo.lng : null,
     capturedAt: photo?.capturedAt ? new Date(photo.capturedAt) : null,
   };
+}
+
+function hammingDistance(bitsA, bitsB) {
+  if (!bitsA || !bitsB || bitsA.length !== bitsB.length) return null;
+  let dist = 0;
+  for (let i = 0; i < bitsA.length; i++) {
+    if (bitsA[i] !== bitsB[i]) dist++;
+  }
+  return dist;
 }
 
 function haversineMeters(lat1, lng1, lat2, lng2) {
@@ -90,22 +119,6 @@ function haversineMeters(lat1, lng1, lat2, lng2) {
     Math.sin(dLat / 2) ** 2 +
     Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
   return Math.round(2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
-}
-
-function computeByteSimilarity(bufA, bufB) {
-  if (!bufA || !bufB || bufA.length === 0 || bufB.length === 0) return 0;
-  const histA = new Array(16).fill(0);
-  const histB = new Array(16).fill(0);
-  for (let i = 0; i < bufA.length; i++) histA[bufA[i] >> 4]++;
-  for (let i = 0; i < bufB.length; i++) histB[bufB[i] >> 4]++;
-  let dot = 0, magA = 0, magB = 0;
-  for (let i = 0; i < 16; i++) {
-    dot += histA[i] * histB[i];
-    magA += histA[i] * histA[i];
-    magB += histB[i] * histB[i];
-  }
-  if (!magA || !magB) return 0;
-  return Number((dot / (Math.sqrt(magA) * Math.sqrt(magB))).toFixed(3));
 }
 
 async function runVisionComparison(beforeDataUrl, afterDataUrl, complaintText) {
@@ -148,28 +161,26 @@ export async function verifyFieldRepair(
   const grievance = await Grievance.findById(grievanceId);
   if (!grievance) throw new Error("Grievance not found");
 
-  const beforeBuf = decodeDataUrl(beforePhoto?.dataUrl);
-  const afterBuf = decodeDataUrl(afterPhoto?.dataUrl);
-  const before = computePhotoMeta(beforePhoto);
-  const after = computePhotoMeta(afterPhoto);
-  const perceptualSimilarity = computeByteSimilarity(beforeBuf, afterBuf);
+  const before = await computePhotoMeta(beforePhoto);
+  const after = await computePhotoMeta(afterPhoto);
+  const dhashDistance = hammingDistance(before.dhash, after.dhash);
 
   const matched = [];
   const suspicious = [];
   const uncertain = [];
   let distanceMeters = null;
 
-  // 1. Check identical photo reuse (before == after)
+  // 1. Check identical photo reuse (before == after) or perceptual dHash similarity
   if (before.hash === after.hash) {
     suspicious.push(
       "After photo is an exact byte-for-byte duplicate of the before photo (reused photograph)."
     );
-  } else if (perceptualSimilarity >= 0.995 && beforeBuf && afterBuf && beforeBuf.length > 200) {
+  } else if (dhashDistance !== null && dhashDistance <= 4 && before.width > 8 && after.width > 8) {
     suspicious.push(
-      `After photo has very high structural similarity (${perceptualSimilarity}) to the before photo, indicating a possible cropped or re-saved copy.`
+      `After photo perceptual hash is visually near-identical to the before photo (dHash Hamming distance ${dhashDistance}/64), indicating a re-saved or minimally altered copy.`
     );
   } else {
-    matched.push("Before and after photos are distinct image files.");
+    matched.push("Before and after photos are visually distinct image files.");
   }
 
   // 2. Check if after photo was reused from another grievance in the database

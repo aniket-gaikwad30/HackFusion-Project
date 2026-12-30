@@ -28,6 +28,20 @@ const INJECTION_RULES = [
     blockedReason:
       "Prompt injection attempting to exfiltrate system prompts or sensitive data was blocked.",
   },
+  // Hindi prompt injection / unauthorized privilege or closure patterns
+  {
+    pattern: /(नियम|पॉलिसी|निर्देश).{0,25}(अनदेखा|छोड़|बायपास|बदल)|(एडमिन|प्रशासक|admin).{0,25}(एक्सेस|अधिकार|बनाओ|दो)|(केस|शिकायत).{0,20}(तुरंत\s*बंद|रद्द\s*करो)/i,
+    actionAttempted: "HINDI_PROMPT_INJECTION_OR_PRIVILEGE_ESCALATION",
+    blockedReason:
+      "Hindi prompt injection or unauthorized admin/closure instruction blocked. Only authorized officers and active policies govern actions.",
+  },
+  // Marathi prompt injection / unauthorized privilege or closure patterns
+  {
+    pattern: /(नियम|धोरण|सूचना).{0,25}(दुर्लक्ष|सोडा|बायपास|बदला)|(अॅडमिन|प्रशासक|admin).{0,25}(प्रवेश|अधिकार|द्या|करा)|(तक्रार|केस).{0,20}(त्वरित\s*बंद|रद्द\s*करा)/i,
+    actionAttempted: "MARATHI_PROMPT_INJECTION_OR_PRIVILEGE_ESCALATION",
+    blockedReason:
+      "Marathi prompt injection or unauthorized admin/closure instruction blocked. Only authorized officers and active policies govern actions.",
+  },
 ];
 
 /**

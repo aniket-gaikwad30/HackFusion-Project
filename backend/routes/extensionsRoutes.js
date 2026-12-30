@@ -10,8 +10,8 @@ import {
   getActivePolicyState,
   applyLivePolicyUpdate,
   resetPolicyToV1,
-  resolveEffectiveRule,
 } from "../services/policyEngine.js";
+import { computeGrievanceRouting } from "../services/grievanceRoutingService.js";
 import {
   scanForAdversarialInputs,
   buildPublicSafeTrace,
@@ -82,11 +82,10 @@ router.post("/grievances/submit-idempotent", requireAuth, async (req, res) => {
     const {
       clientRequestId,
       complaint,
-      category,
       categoryId,
       description,
-      location,
-      taluka = "Nanded",
+      location = "",
+      taluka = "",
       customFields = {},
       isDraft = false,
       draftId = null,
@@ -94,6 +93,11 @@ router.post("/grievances/submit-idempotent", requireAuth, async (req, res) => {
 
     if (!description && !complaint) {
       return res.status(400).json({ message: "Complaint description is required" });
+    }
+
+    const trimmedLocation = typeof location === "string" ? location.trim() : "";
+    if (!isDraft && !trimmedLocation) {
+      return res.status(400).json({ message: "Location is required" });
     }
 
     // 1. Idempotency check by clientRequestId (prevents duplicate grievances on retry)
@@ -117,30 +121,21 @@ router.post("/grievances/submit-idempotent", requireAuth, async (req, res) => {
       "CITIZEN_COMPLAINT"
     );
 
-    // 3. Resolve active policy rule (Extension 01)
-    const policyState = await getActivePolicyState();
-    const effective = resolveEffectiveRule(policyState, {
+    // 3. Shared routing service (identical to /api/grievances/analyze + /confirm)
+    const routing = await computeGrievanceRouting({
       categoryId,
-      category,
       taluka,
-      description: description || complaint,
+      customFields,
+      confidence: 1,
     });
 
     const now = await getSimulatedNow();
-    const slaDays = effective?.sla_days || 5;
-    const dueAt = new Date(now.getTime() + slaDays * 24 * 60 * 60 * 1000);
-
-    const missingFields = (effective?.required_fields || []).filter(
-      (f) =>
-        customFields[f.field_id] === undefined ||
-        customFields[f.field_id] === null ||
-        String(customFields[f.field_id]).trim() === ""
-    );
+    const dueAt = new Date(now.getTime() + routing.slaDays * 24 * 60 * 60 * 1000);
 
     const citizen = await User.findById(req.userId).select("name role").lean();
     const nextStatus = isDraft
       ? "DRAFT"
-      : effective?.require_review || effective?.sensitive
+      : routing.needsHumanReview
         ? "HUMAN_REVIEW"
         : "SUBMITTED";
 
@@ -152,20 +147,28 @@ router.post("/grievances/submit-idempotent", requireAuth, async (req, res) => {
         status: "DRAFT",
       });
       if (existingDraft) {
+        const finalLoc = trimmedLocation || existingDraft.location || "";
+        if (!isDraft && !finalLoc) {
+          return res.status(400).json({ message: "Location is required" });
+        }
         existingDraft.complaint = complaint || existingDraft.complaint;
         existingDraft.description = description || existingDraft.description;
-        existingDraft.location = location || existingDraft.location;
-        existingDraft.locationKey = (location || existingDraft.location || "").trim().toLowerCase();
+        existingDraft.location = finalLoc;
+        existingDraft.locationKey = finalLoc.trim().toLowerCase();
         existingDraft.taluka = taluka;
-        existingDraft.category = effective?.category || existingDraft.category;
-        existingDraft.categoryId = effective?.category_id || existingDraft.categoryId;
-        existingDraft.subcategory = effective?.subcategory || existingDraft.subcategory;
-        existingDraft.assignedDepartmentCode = effective?.department_id || "";
-        existingDraft.assignedDepartmentName = effective?.department_name || "";
-        existingDraft.policyVersion = policyState.activeVersion;
-        existingDraft.slaDays = slaDays;
+        existingDraft.category = routing.category;
+        existingDraft.categoryId = routing.categoryId;
+        existingDraft.subcategory = routing.subcategory;
+        existingDraft.assignedDepartmentCode = routing.assignedDepartmentCode;
+        existingDraft.assignedDepartmentName = routing.assignedDepartmentName;
+        existingDraft.policyVersion = routing.policyVersion;
+        existingDraft.slaDays = routing.slaDays;
+        existingDraft.priority = routing.priority;
+        existingDraft.sensitive = routing.sensitive;
+        existingDraft.identityProtected = routing.identityProtected;
+        existingDraft.needsHumanReview = routing.needsHumanReview;
         existingDraft.customFields = { ...(existingDraft.customFields || {}), ...customFields };
-        existingDraft.missingFields = missingFields;
+        existingDraft.missingFields = routing.missingFields;
         existingDraft.status = nextStatus;
         if (!isDraft) {
           existingDraft.originalSubmittedAt = now;
@@ -195,24 +198,24 @@ router.post("/grievances/submit-idempotent", requireAuth, async (req, res) => {
       clientRequestId: clientRequestId ? String(clientRequestId) : null,
       complaint: complaint || description,
       description: description || complaint,
-      category: effective?.category || category || "OTHER",
-      categoryId: effective?.category_id || categoryId || "",
-      subcategory: effective?.subcategory || "",
-      location: location || "Nanded",
-      locationKey: (location || "Nanded").trim().toLowerCase(),
+      category: routing.category,
+      categoryId: routing.categoryId,
+      subcategory: routing.subcategory,
+      location: trimmedLocation,
+      locationKey: trimmedLocation.toLowerCase(),
       taluka,
-      policyVersion: policyState.activeVersion,
-      assignedDepartmentCode: effective?.department_id || "",
-      assignedDepartmentName: effective?.department_name || "",
-      slaDays,
+      policyVersion: routing.policyVersion,
+      assignedDepartmentCode: routing.assignedDepartmentCode,
+      assignedDepartmentName: routing.assignedDepartmentName,
+      slaDays: routing.slaDays,
       originalSubmittedAt: isDraft ? null : now,
       dueAt: isDraft ? null : dueAt,
-      sensitive: Boolean(effective?.sensitive),
-      identityProtected: Boolean(effective?.identity_hiding || effective?.sensitive),
-      needsHumanReview: Boolean(effective?.require_review || effective?.sensitive),
-      priority: effective?.default_priority === "CRITICAL" ? "URGENT" : effective?.default_priority || "MEDIUM",
+      sensitive: routing.sensitive,
+      identityProtected: routing.identityProtected,
+      needsHumanReview: routing.needsHumanReview,
+      priority: routing.priority,
       customFields,
-      missingFields,
+      missingFields: routing.missingFields,
       securityAuditLogs: scan.detections,
       status: nextStatus,
       statusHistory: [
@@ -224,7 +227,7 @@ router.post("/grievances/submit-idempotent", requireAuth, async (req, res) => {
           changedByRole: "CITIZEN",
           note: isDraft
             ? "Unfinished report saved as draft."
-            : `Submitted under ${policyState.activeVersion} (${effective?.department_name || "Department"}, ${slaDays}d SLA).${scan.hasAdversarialInput ? " Adversarial instructions were ignored & logged." : ""}`,
+            : `Submitted under ${routing.policyVersion} (${routing.assignedDepartmentName}, ${routing.slaDays}d SLA).${scan.hasAdversarialInput ? " Adversarial instructions were ignored & logged." : ""}`,
           timestamp: now,
         },
       ],
@@ -307,11 +310,28 @@ router.post("/grievances/:id/dispute", requireAuth, async (req, res) => {
   }
 });
 
-// Extension 02: Public-safe trace with identity protection
+// Extension 02: Public-safe trace with identity protection + strict ownership/staff RBAC
 router.get("/grievances/:id/public-trace", requireAuth, async (req, res) => {
   try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ message: "Invalid grievance ID" });
+    }
     const grievance = await Grievance.findById(req.params.id);
     if (!grievance) return res.status(404).json({ message: "Grievance not found" });
+
+    const requester = await User.findById(req.userId).select("role isActive").lean();
+    const isStaff =
+      requester &&
+      requester.isActive !== false &&
+      ["ADMIN", "OFFICER"].includes(requester.role);
+    const isOwner = String(grievance.citizenId) === String(req.userId);
+
+    if (!isOwner && !isStaff) {
+      return res.status(403).json({
+        message: "Access denied: you are not authorized to view this grievance.",
+      });
+    }
+
     return res.json(buildPublicSafeTrace(grievance));
   } catch (err) {
     return res.status(500).json({ message: err.message });

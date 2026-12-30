@@ -127,6 +127,7 @@ export async function evaluateSlaAndSilentCitizens() {
         const escHours = effective?.escalation_hours?.[nextLevel - 1] || (nextLevel === 1 ? 24 : 12);
         const nextDue = new Date(now.getTime() + escHours * 60 * 60 * 1000);
 
+        const prevStatus = g.status;
         g.escalation.isEscalated = true;
         g.escalation.level = nextLevel;
         g.escalation.ownerRole = ROLE_BY_LEVEL[nextLevel];
@@ -136,7 +137,7 @@ export async function evaluateSlaAndSilentCitizens() {
         g.status = "ESCALATED";
 
         g.statusHistory.push({
-          previousStatus: g.status,
+          previousStatus: prevStatus,
           newStatus: "ESCALATED",
           changedBy: null,
           changedByName: "SLA Escalation Engine",
@@ -203,6 +204,12 @@ export async function disputeGrievanceResolution(grievanceId, citizenId, reason)
 
   if (String(grievance.citizenId) !== String(citizenId)) {
     throw new Error("Only the submitting citizen can dispute this resolution");
+  }
+
+  if (!["RESOLVED", "CLOSED"].includes(grievance.status)) {
+    throw new Error(
+      `Cannot dispute grievance in status ${grievance.status}. Disputes are only allowed after a resolution.`
+    );
   }
 
   const now = await getSimulatedNow();

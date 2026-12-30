@@ -403,6 +403,11 @@ const grievanceSchema = new mongoose.Schema(
       type: String,
       default: null,
     },
+    threadId: {
+      type: String,
+      default: null,
+      index: true,
+    },
     citizenEngagement: {
       lastPromptedAt: { type: Date, default: null },
       reminderCount: { type: Number, default: 0 },
