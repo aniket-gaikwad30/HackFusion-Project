@@ -12,6 +12,7 @@ import {
 } from "../../components/admin/AdminUI";
 import { formatDate, formatStatus } from "../../components/admin/formatters";
 import { useToast } from "../../components/admin/useToast";
+import GrievanceExtensionsSection from "../../components/admin/GrievanceExtensionsSection";
 
 const PRIORITIES = ["LOW", "MEDIUM", "HIGH", "URGENT"];
 
@@ -780,6 +781,8 @@ const AdminGrievanceDetail = () => {
           </section>
         </div>
       </div>
+
+      <GrievanceExtensionsSection grievance={grievance} onRefresh={loadData} />
 
       {/* Confirmation Modal */}
       <ConfirmModal

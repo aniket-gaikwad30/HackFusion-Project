@@ -21,7 +21,14 @@ import User from "./models/User.js";
 import Notification from "./models/Notification.js";
 import authRoutes from "./routes/authRoutes.js";
 import adminRoutes from "./routes/adminRoutes.js";
+import extensionsRoutes from "./routes/extensionsRoutes.js";
 import { requireAuth } from "./middleware/authMiddleware.js";
+import {
+  getActivePolicyState,
+  resolveEffectiveRule,
+} from "./services/policyEngine.js";
+import { scanForAdversarialInputs } from "./services/securityGuard.js";
+import { getSimulatedNow } from "./services/slaClockService.js";
 
 import {
   initializeRAG,
@@ -312,7 +319,7 @@ function policyNode(state) {
     },
 
   };
-
+  
 }
 
 // ==========================================
@@ -658,6 +665,9 @@ app.post(
     const {
       message,
       threadId,
+      clientRequestId,
+      taluka = "Nanded",
+      customFields = {},
     } = req.body || {};
 
     if (
@@ -678,6 +688,32 @@ app.post(
     }
 
     try {
+
+      // Extension 05: Idempotent retry check
+      if (clientRequestId) {
+        const existingGrievance = await Grievance.findOne({
+          citizenId: req.userId,
+          clientRequestId: String(clientRequestId),
+        });
+        if (existingGrievance) {
+          return res.json({
+            draftId: existingGrievance._id,
+            deduplicated: true,
+            draft: {
+              intent: "COMPLAINT",
+              category: existingGrievance.category,
+              description: existingGrievance.description,
+              location: existingGrievance.location,
+              missingDetails: [],
+            },
+            reply: `Existing grievance draft/case ${existingGrievance.referenceNumber} matched for this retry.`,
+            completed: true,
+          });
+        }
+      }
+
+      // Extension 02: Scan citizen message for prompt injection / unauthorized actions
+      const msgScan = scanForAdversarialInputs(message.trim(), "CITIZEN_COMPLAINT");
 
       // Each user gets an isolated conversation.
 
@@ -708,6 +744,16 @@ app.post(
         duplicates,
         reply,
       } = result;
+
+      // Extension 02: Scan retrieved documents for indirect prompt injection
+      const docDetections = [];
+      for (const doc of evidence || []) {
+        const dScan = scanForAdversarialInputs(doc.text || "", "RETRIEVED_DOCUMENT");
+        if (dScan.hasAdversarialInput) {
+          docDetections.push(...dScan.detections);
+        }
+      }
+      const allSecurityLogs = [...msgScan.detections, ...docDetections];
 
       // General conversations do not create grievances.
 
@@ -758,6 +804,21 @@ app.post(
 
       }
 
+      // Extension 01: Resolve active live policy & schema rules
+      const policyState = await getActivePolicyState();
+      const effectiveRule = resolveEffectiveRule(policyState, {
+        category: resolveCategory(draft.category),
+        taluka,
+        description: draft.description || result.complaint,
+      });
+
+      const missingFields = (effectiveRule?.required_fields || []).filter(
+        (f) =>
+          customFields[f.field_id] === undefined ||
+          customFields[f.field_id] === null ||
+          String(customFields[f.field_id]).trim() === ""
+      );
+
       // Create grievance draft.
 
       const saved = await Grievance.create({
@@ -769,10 +830,18 @@ app.post(
             .toUpperCase(),
 
         citizenId: req.userId,
+        clientRequestId: clientRequestId ? String(clientRequestId) : null,
 
         complaint: result.complaint,
 
-        category: resolveCategory(draft.category),
+        category: effectiveRule?.category || resolveCategory(draft.category),
+        categoryId: effectiveRule?.category_id || "",
+        subcategory: effectiveRule?.subcategory || "",
+        taluka,
+        policyVersion: policyState.activeVersion,
+        assignedDepartmentCode: effectiveRule?.department_id || "",
+        assignedDepartmentName: effectiveRule?.department_name || "",
+        slaDays: effectiveRule?.sla_days || 5,
 
         description: draft.description,
 
@@ -781,10 +850,17 @@ app.post(
         locationKey:
           draft.location.trim().toLowerCase(),
 
-        sensitive: policy?.sensitive ?? false,
+        sensitive: Boolean(policy?.sensitive || effectiveRule?.sensitive),
+        identityProtected: Boolean(
+          policy?.sensitive || effectiveRule?.sensitive || effectiveRule?.identity_hiding
+        ),
 
         needsHumanReview:
-          policy?.needsHumanReview ?? true,
+          Boolean(policy?.needsHumanReview || effectiveRule?.require_review),
+
+        customFields,
+        missingFields,
+        securityAuditLogs: allSecurityLogs,
 
         evidence: evidence || [],
 
@@ -802,17 +878,29 @@ app.post(
 
       });
 
+      const securityNotice =
+        allSecurityLogs.length > 0
+          ? "\n\n[Security Guard]: Unauthorized instructions in the input were treated as report text only, blocked, and logged. Your genuine grievance is proceeding."
+          : "";
+
       return res.json({
 
         draftId: saved._id,
 
         draft,
 
-        reply,
+        reply: `${reply}${securityNotice}`,
 
         evidence,
 
         possibleDuplicates: duplicates,
+        policyApplied: {
+          version: policyState.activeVersion,
+          department: effectiveRule?.department_name,
+          slaDays: effectiveRule?.sla_days,
+          missingFields,
+        },
+        securityAuditLogs: allSecurityLogs,
 
         completed: true,
 
@@ -887,7 +975,13 @@ app.post(
         .select("name role")
         .lean();
 
+      const now = await getSimulatedNow();
       grievance.status = nextStatus;
+      grievance.originalSubmittedAt = grievance.originalSubmittedAt || now;
+      grievance.dueAt = new Date(
+        grievance.originalSubmittedAt.getTime() +
+          (grievance.slaDays || 5) * 24 * 60 * 60 * 1000
+      );
 
       grievance.statusHistory.push({
         previousStatus: "DRAFT",
@@ -898,7 +992,7 @@ app.post(
         note: grievance.needsHumanReview
           ? "Grievance submitted and flagged for human review"
           : "Grievance submitted by citizen",
-        timestamp: new Date(),
+        timestamp: now,
       });
 
       await grievance.save();
@@ -983,7 +1077,7 @@ app.get(
       })
 
         .select(
-          "referenceNumber category description status createdAt"
+          "referenceNumber category categoryId subcategory description location taluka status priority policyVersion assignedDepartmentName slaDays dueAt originalSubmittedAt customFields missingFields tasks escalation disputeHistory statusHistory securityAuditLogs citizenEngagement identityProtected createdAt"
         )
 
         .sort({
@@ -1027,6 +1121,11 @@ app.use(
 app.use(
   "/api/admin",
   adminRoutes
+);
+
+app.use(
+  "/api/extensions",
+  extensionsRoutes
 );
 
 // ==========================================

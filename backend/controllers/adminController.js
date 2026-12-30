@@ -666,16 +666,30 @@ export const updateGrievanceStatus = async (req, res) => {
     }
 
     if (targetStatus === "RESOLVED") {
+      // Extension 03: Grievance must stay open until all linked tasks are complete
+      const incompleteTasks = (grievance.tasks || []).filter(
+        (t) => t.status !== "COMPLETED"
+      );
+      if (incompleteTasks.length > 0) {
+        return res.status(400).json({
+          message: `Cannot resolve grievance while ${incompleteTasks.length} linked task(s) remain incomplete: ${incompleteTasks
+            .map((t) => `${t.taskId} (${t.status})`)
+            .join(", ")}`,
+        });
+      }
+
       const finalResolution = trimmedResolution || trimmedNote;
       if (!finalResolution) {
         return res.status(400).json({
           message: "A resolution description is required",
         });
       }
+      const now = new Date();
+      grievance.repairedAt = now;
       grievance.resolution = {
         summary: finalResolution,
         resolvedBy: req.user._id,
-        resolvedAt: new Date(),
+        resolvedAt: now,
       };
     }
 

@@ -14,6 +14,7 @@ const NAV_ITEMS = [
   { label: "Officers", to: "/admin/officers", icon: Icons.users },
   { label: "Departments", to: "/admin/departments", icon: Icons.building },
   { label: "Analytics", to: "/admin/analytics", icon: Icons.barChart },
+  { label: "Policy & Extensions", to: "/admin/extensions", icon: Icons.shield },
 ];
 
 const PAGE_TITLES = {
@@ -26,6 +27,7 @@ const PAGE_TITLES = {
   "/admin/officers": "Officer Management",
   "/admin/departments": "Department Management",
   "/admin/analytics": "System Analytics",
+  "/admin/extensions": "Policy, Security & Extensions Hub",
 };
 
 const AdminLayout = () => {
@@ -105,7 +107,7 @@ const AdminLayout = () => {
               <Icons.shield className="w-4.5 h-4.5 text-white" />
             </div>
             <div>
-              <p className="text-sm font-bold leading-tight">GovGrievance</p>
+              <p className="text-sm font-bold leading-tight">SAMADHAN</p>
               <p className="text-[10px] text-slate-400 tracking-wider uppercase">Admin Portal</p>
             </div>
           </div>
@@ -150,7 +152,7 @@ const AdminLayout = () => {
             </div>
             {!collapsed && (
               <div className="min-w-0">
-                <p className="text-sm font-bold leading-tight truncate">GovGrievance</p>
+                <p className="text-sm font-bold leading-tight truncate">SAMADHAN</p>
                 <p className="text-[10px] text-slate-400 tracking-wider uppercase">Admin Portal</p>
               </div>
             )}

@@ -16,6 +16,7 @@ import AdminGrievanceDetail from "./pages/admin/AdminGrievanceDetail";
 import AdminOfficers from "./pages/admin/AdminOfficers";
 import AdminDepartments from "./pages/admin/AdminDepartments";
 import AdminAnalytics from "./pages/admin/AdminAnalytics";
+import AdminExtensionsHub from "./pages/admin/AdminExtensionsHub";
 
 const App = () => {
   return (
@@ -60,6 +61,7 @@ const App = () => {
             <Route path="officers" element={<AdminOfficers />} />
             <Route path="departments" element={<AdminDepartments />} />
             <Route path="analytics" element={<AdminAnalytics />} />
+            <Route path="extensions" element={<AdminExtensionsHub />} />
           </Route>
         </Route>
 

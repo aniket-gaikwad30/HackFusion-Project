@@ -5,7 +5,6 @@ const NAV_LINKS = [
   ["Home", "#home"],
   ["Access", "#access"],
   ["Features", "#features"],
-  ["Settings", "#settings"],
 ];
 
 // Mirrors the LangGraph workflow in backend/index.js.
@@ -106,221 +105,202 @@ export default function LandingPage({ onGetStarted }) {
 
   return (
     <div className="bg-white text-[#174f6c]">
-    <section
-      id="home"
-      className="relative min-h-screen overflow-hidden bg-gradient-to-br from-white via-[#eef8fd] to-[#cce8f8] text-[#174f6c]"
-    >
+      <section
+        id="home"
+        className="relative min-h-screen overflow-hidden bg-gradient-to-br from-white via-[#eef8fd] to-[#cce8f8] text-[#174f6c]"
+      >
 
-      {/* BACKGROUND NETWORK */}
-      <div className="pointer-events-none absolute inset-0 overflow-hidden">
-        <svg
-          viewBox="0 0 1400 650"
-          preserveAspectRatio="xMidYMid slice"
-          className="h-full w-full opacity-50"
-        >
-          {lines.map((line, i) => (
-            <line
-              key={i}
-              x1={line[0]}
-              y1={line[1]}
-              x2={line[2]}
-              y2={line[3]}
-              stroke="#82b5ce"
-              strokeWidth="1.2"
-            />
-          ))}
-
-          {points.map((point, i) => (
-            <g key={i}>
-              <circle
-                cx={point[0]}
-                cy={point[1]}
-                r="9"
-                fill="#77b8dc"
-                opacity="0.12"
-              />
-              <circle
-                cx={point[0]}
-                cy={point[1]}
-                r="4"
-                fill="#5d91aa"
-                opacity="0.65"
-              />
-            </g>
-          ))}
-        </svg>
-
-        <div className="absolute inset-0 bg-gradient-to-r from-white/35 via-transparent to-transparent" />
-      </div>
-
-      {/* NAVIGATION BAR */}
-      <header className="relative z-20 mx-auto flex h-[74px] max-w-[1280px] items-center justify-between px-6 md:px-12 lg:px-16">
-
-        {/* LOGO */}
-        <a href="#home" className="flex items-center gap-3">
-
-          {/* Replace this SVG with your official logo */}
+        {/* BACKGROUND NETWORK */}
+        <div className="pointer-events-none absolute inset-0 overflow-hidden">
           <svg
-            width="32"
-            height="36"
-            viewBox="0 0 40 44"
-            fill="none"
+            viewBox="0 0 1400 650"
+            preserveAspectRatio="xMidYMid slice"
+            className="h-full w-full opacity-50"
           >
-            <path
-              d="M7 10H29L34 15H17L9 23L15 29L26 18"
-              stroke="#123B59"
-              strokeWidth="5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-            <path
-              d="M15 29L21 35L34 22"
-              stroke="#1686BD"
-              strokeWidth="5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
+            {lines.map((line, i) => (
+              <line
+                key={i}
+                x1={line[0]}
+                y1={line[1]}
+                x2={line[2]}
+                y2={line[3]}
+                stroke="#82b5ce"
+                strokeWidth="1.2"
+              />
+            ))}
+
+            {points.map((point, i) => (
+              <g key={i}>
+                <circle
+                  cx={point[0]}
+                  cy={point[1]}
+                  r="9"
+                  fill="#77b8dc"
+                  opacity="0.12"
+                />
+                <circle
+                  cx={point[0]}
+                  cy={point[1]}
+                  r="4"
+                  fill="#5d91aa"
+                  opacity="0.65"
+                />
+              </g>
+            ))}
           </svg>
 
-          <span className="text-[21px] font-bold tracking-[1.5px] text-[#245a75]">
-            SAMADHAN
-          </span>
-        </a>
+          <div className="absolute inset-0 bg-gradient-to-r from-white/35 via-transparent to-transparent" />
+        </div>
 
-        {/* NAVIGATION LINKS */}
-        <nav className="hidden items-center gap-9 md:flex">
-          {NAV_LINKS.map(([name, link]) => (
-            <a
-              key={name}
-              href={link}
-              className="py-2 text-sm font-medium text-[#526b7b] transition-colors hover:text-[#1686bd]"
-            >
-              {name}
-            </a>
-          ))}
-        </nav>
+        {/* NAVIGATION BAR */}
+        <header className="relative z-20 mx-auto flex h-[74px] max-w-[1280px] items-center justify-between px-6 md:px-12 lg:px-16">
 
-        <button
-          type="button"
-          onClick={() => setMenuOpen(!menuOpen)}
-          aria-expanded={menuOpen}
-          aria-controls="mobile-menu"
-          className="rounded-lg px-3 py-2 text-sm font-medium text-[#245a75] md:hidden"
-        >
-          {menuOpen ? "Close" : "Menu"}
-        </button>
+          {/* LOGO */}
+          <a href="#home" className="flex items-center">
+            <img
+              src="/logo.jpeg"
+              alt="Website Logo"
+              className="h-12 w-12 object-contain rounded-2xl"
+            />
+            <span className="text-xl font-bold p-4">
+              SAMADHAN AI
+            </span>
+          </a>
 
-        {menuOpen && (
-          <nav
-            id="mobile-menu"
-            className="absolute inset-x-4 top-full flex flex-col rounded-2xl bg-white p-3 shadow-xl md:hidden"
-          >
+          {/* NAVIGATION LINKS */}
+          <nav className="hidden items-center gap-9 md:flex">
             {NAV_LINKS.map(([name, link]) => (
               <a
                 key={name}
                 href={link}
-                onClick={() => setMenuOpen(false)}
-                className="rounded-lg px-4 py-3 text-sm font-medium hover:bg-[#eef8fd]"
+                className="py-2 text-sm font-medium text-[#526b7b] transition-colors hover:text-[#1686bd]"
               >
                 {name}
               </a>
             ))}
           </nav>
-        )}
 
-        {/* TOP GET STARTED */}
-        <button
-          onClick={handleGetStarted}
-          className="hidden rounded-full bg-[#205d7c] px-6 py-3 text-sm sm:block font-semibold text-white shadow-lg shadow-[#205d7c]/15 transition-all duration-300 hover:-translate-y-1 hover:bg-[#174760]"
-        >
-          Get Started
-        </button>
+          <button
+            type="button"
+            onClick={() => setMenuOpen(!menuOpen)}
+            aria-expanded={menuOpen}
+            aria-controls="mobile-menu"
+            className="rounded-lg px-3 py-2 text-sm font-medium text-[#245a75] md:hidden"
+          >
+            {menuOpen ? "Close" : "Menu"}
+          </button>
 
-      </header>
+          {menuOpen && (
+            <nav
+              id="mobile-menu"
+              className="absolute inset-x-4 top-full flex flex-col rounded-2xl bg-white p-3 shadow-xl md:hidden"
+            >
+              {NAV_LINKS.map(([name, link]) => (
+                <a
+                  key={name}
+                  href={link}
+                  onClick={() => setMenuOpen(false)}
+                  className="rounded-lg px-4 py-3 text-sm font-medium hover:bg-[#eef8fd]"
+                >
+                  {name}
+                </a>
+              ))}
+            </nav>
+          )}
 
-      {/* HERO CONTENT */}
-      <main className="relative z-10 mx-auto flex min-h-[calc(100vh-74px)] max-w-[1280px] flex-col justify-between px-6 md:px-12 lg:px-16">
+          {/* TOP GET STARTED */}
+          <button
+            onClick={handleGetStarted}
+            className="hidden rounded-full bg-[#205d7c] px-6 py-3 text-sm sm:block font-semibold text-white shadow-lg shadow-[#205d7c]/15 transition-all duration-300 hover:-translate-y-1 hover:bg-[#174760]"
+          >
+            Get Started
+          </button>
 
-        <div className="flex flex-1 items-center py-12 md:py-16">
+        </header>
 
-          <div className="max-w-[790px]">
+        {/* HERO CONTENT */}
+        <main className="relative z-10 mx-auto flex min-h-[calc(100vh-74px)] max-w-[1280px] flex-col justify-between px-6 md:px-12 lg:px-16">
 
-            {/* SUBHEADING */}
-            <p className="mb-7 text-sm font-semibold tracking-wide text-[#3785ac] md:text-[15px]">
-              AI-Powered Intelligent Grievance Redressal
-            </p>
+          <div className="flex flex-1 items-center py-12 md:py-16">
 
-            {/* MAIN HEADING */}
-            <h1 className="mb-7 text-[48px] font-bold leading-[1.08] tracking-[-2px] text-[#174f6c] sm:text-[60px] md:text-[76px] lg:text-[82px]">
-              Your Voice.
-              <br />
+            <div className="max-w-[790px]">
 
-              <span className="text-[#3189bd]">
-                Our Intention.
-              </span>
+              {/* SUBHEADING */}
+              <p className="mb-7 text-sm font-semibold tracking-wide text-[#3785ac] md:text-[15px]">
+                AI-Powered Intelligent Grievance Redressal
+              </p>
 
-              <br />
+              {/* MAIN HEADING */}
+              <h1 className="mb-7 text-[48px] font-bold leading-[1.08] tracking-[-2px] text-[#174f6c] sm:text-[60px] md:text-[76px] lg:text-[82px]">
+                Your Voice.
+                <br />
 
-              Better Governance.
-            </h1>
-
-            {/* DESCRIPTION */}
-            <p className="mb-10 max-w-[690px] text-base leading-[1.9] text-[#526d7d] md:text-lg">
-              Tell Samadhan what went wrong, in your own language. It
-              organises your complaint, checks the relevant policy and
-              sends it to the grievance team once you confirm.
-            </p>
-
-            {/* BUTTONS */}
-            <div className="flex flex-wrap items-center gap-4">
-
-              <button
-                onClick={handleGetStarted}
-                className="group flex items-center gap-3 rounded-full bg-[#205d7c] px-8 py-[18px] text-[15px] font-semibold text-white shadow-xl shadow-[#205d7c]/15 transition-all duration-300 hover:-translate-y-1 hover:bg-[#174760]"
-              >
-                Get Started
-
-                <span className="text-xl transition-transform duration-300 group-hover:translate-x-1">
-                  →
+                <span className="text-[#3189bd]">
+                  Our Intention.
                 </span>
-              </button>
 
-              <a
-                href="#features"
-                className="rounded-full border border-[#c6dce8] bg-white/75 px-7 py-[17px] text-[15px] font-medium text-[#245a75] backdrop-blur-sm transition-all duration-300 hover:border-[#3189bd] hover:bg-white"
-              >
-                See how it works
-              </a>
+                <br />
+
+                Better Governance.
+              </h1>
+
+              {/* DESCRIPTION */}
+              <p className="mb-10 max-w-[690px] text-base leading-[1.9] text-[#526d7d] md:text-lg">
+                Tell Samadhan what went wrong, in your own language. It
+                organises your complaint, checks the relevant policy and
+                sends it to the grievance team once you confirm.
+              </p>
+
+              {/* BUTTONS */}
+              <div className="flex flex-wrap items-center gap-4">
+
+                <button
+                  onClick={handleGetStarted}
+                  className="group flex items-center gap-3 rounded-full bg-[#205d7c] px-8 py-[18px] text-[15px] font-semibold text-white shadow-xl shadow-[#205d7c]/15 transition-all duration-300 hover:-translate-y-1 hover:bg-[#174760]"
+                >
+                  Get Started
+
+                  <span className="text-xl transition-transform duration-300 group-hover:translate-x-1">
+                    →
+                  </span>
+                </button>
+
+                <a
+                  href="#features"
+                  className="rounded-full border border-[#c6dce8] bg-white/75 px-7 py-[17px] text-[15px] font-medium text-[#245a75] backdrop-blur-sm transition-all duration-300 hover:border-[#3189bd] hover:bg-white"
+                >
+                  See how it works
+                </a>
+
+              </div>
 
             </div>
+          </div>
+
+          {/* BOTTOM FEATURE STRIP */}
+          <div className="relative flex flex-wrap items-center justify-between gap-x-5 gap-y-4 border-t border-[#b8d2df]/50 py-8 text-[13px] font-medium text-[#245a75] md:text-sm">
+
+            {features.map((feature, index) => (
+              <React.Fragment key={feature}>
+
+                <span className="transition-colors duration-300 hover:text-[#1686bd]">
+                  {feature}
+                </span>
+
+                {index !== features.length - 1 && (
+                  <span className="hidden text-[#91b5c7] md:block">
+                    ·
+                  </span>
+                )}
+
+              </React.Fragment>
+            ))}
 
           </div>
-        </div>
 
-        {/* BOTTOM FEATURE STRIP */}
-        <div className="relative flex flex-wrap items-center justify-between gap-x-5 gap-y-4 border-t border-[#b8d2df]/50 py-8 text-[13px] font-medium text-[#245a75] md:text-sm">
+        </main>
 
-          {features.map((feature, index) => (
-            <React.Fragment key={feature}>
-
-              <span className="transition-colors duration-300 hover:text-[#1686bd]">
-                {feature}
-              </span>
-
-              {index !== features.length - 1 && (
-                <span className="hidden text-[#91b5c7] md:block">
-                  ·
-                </span>
-              )}
-
-            </React.Fragment>
-          ))}
-
-        </div>
-
-      </main>
-
-    </section>
+      </section>
 
       {/* ACCESS */}
       <section id="access" className="mx-auto max-w-[1280px] px-6 py-20 md:px-12 lg:px-16">
@@ -387,36 +367,6 @@ export default function LandingPage({ onGetStarted }) {
             ))}
           </dl>
         </div>
-      </section>
-
-      {/* SETTINGS */}
-      <section id="settings" className="mx-auto max-w-[1280px] px-6 py-20 md:px-12 lg:px-16">
-        <h2 className="text-3xl font-bold md:text-4xl">Settings</h2>
-
-        <fieldset className="mt-8">
-          <legend className="font-semibold">Voice input language</legend>
-          <p className="mt-1 text-sm text-[#526d7d]">
-            Saved in this browser and used when you speak to the assistant.
-          </p>
-          <div className="mt-5 flex flex-wrap gap-3">
-            {VOICE_LANGUAGES.map(([code, label]) => (
-              <label
-                key={code}
-                className="cursor-pointer rounded-full border border-[#c6dce8] px-6 py-3 text-sm font-medium has-checked:border-[#205d7c] has-checked:bg-[#205d7c] has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-offset-2"
-              >
-                <input
-                  type="radio"
-                  name="voiceLang"
-                  value={code}
-                  checked={voiceLang === code}
-                  onChange={() => changeVoiceLang(code)}
-                  className="sr-only"
-                />
-                {label}
-              </label>
-            ))}
-          </div>
-        </fieldset>
       </section>
 
       <footer className="border-t border-[#b8d2df]/50 px-6 py-8 text-center text-sm text-[#526d7d]">
