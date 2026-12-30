@@ -1,0 +1,255 @@
+NANDED DISTRICT — DEPARTMENT DIRECTORY
+SYNTHETIC DEMONSTRATION DATA
+========================================================================
+
+Total departments: 20
+Jurisdiction: District-wide (as specified in the source CSV)
+
+IMPORTANT NOTICE
+This directory contains fictional demonstration routing information.
+Email addresses and webhook IDs are mock values, not official contacts.
+Do not use this file to contact government departments or report emergencies.
+
+========================================================================
+
+01. Public Works Department
+------------------------------------------------------------------------
+Department ID       : D001
+Service scope       : Road maintenance, potholes, street infrastructure
+Jurisdiction type   : District-wide
+Jurisdiction mapping: All 16 sample talukas: Nanded; Ardhapur; Mudkhed; Bhokar; Biloli; Degloor; Kandhar; Loha; Naigaon; Hadgaon; Kinwat; Mahur; Dharmabad; Umri; Himayatnagar; Mukhed
+Demo contact email  : demo-pwd@example.invalid
+Contact channel     : Mock email + mock webhook
+Mock webhook ID     : MOCK-WEBHOOK-D001
+Real contact        : No
+Notes               : Synthetic demo routing entry; not an official government contact or directory.
+
+02. Water Supply Department
+------------------------------------------------------------------------
+Department ID       : D002
+Service scope       : Water supply, pipeline leakage, water quality
+Jurisdiction type   : District-wide
+Jurisdiction mapping: All 16 sample talukas: Nanded; Ardhapur; Mudkhed; Bhokar; Biloli; Degloor; Kandhar; Loha; Naigaon; Hadgaon; Kinwat; Mahur; Dharmabad; Umri; Himayatnagar; Mukhed
+Demo contact email  : demo-water@example.invalid
+Contact channel     : Mock email + mock webhook
+Mock webhook ID     : MOCK-WEBHOOK-D002
+Real contact        : No
+Notes               : Synthetic demo routing entry; not an official government contact or directory.
+
+03. Sanitation Department
+------------------------------------------------------------------------
+Department ID       : D003
+Service scope       : Waste collection, public cleanliness, drainage cleaning
+Jurisdiction type   : District-wide
+Jurisdiction mapping: All 16 sample talukas: Nanded; Ardhapur; Mudkhed; Bhokar; Biloli; Degloor; Kandhar; Loha; Naigaon; Hadgaon; Kinwat; Mahur; Dharmabad; Umri; Himayatnagar; Mukhed
+Demo contact email  : demo-sanitation@example.invalid
+Contact channel     : Mock email + mock webhook
+Mock webhook ID     : MOCK-WEBHOOK-D003
+Real contact        : No
+Notes               : Synthetic demo routing entry; not an official government contact or directory.
+
+04. Public Health Department
+------------------------------------------------------------------------
+Department ID       : D004
+Service scope       : Public health facilities, sanitation-related health risks
+Jurisdiction type   : District-wide
+Jurisdiction mapping: All 16 sample talukas: Nanded; Ardhapur; Mudkhed; Bhokar; Biloli; Degloor; Kandhar; Loha; Naigaon; Hadgaon; Kinwat; Mahur; Dharmabad; Umri; Himayatnagar; Mukhed
+Demo contact email  : demo-health@example.invalid
+Contact channel     : Mock email + mock webhook
+Mock webhook ID     : MOCK-WEBHOOK-D004
+Real contact        : No
+Notes               : Synthetic demo routing entry; not an official government contact or directory.
+
+05. Electricity Distribution Department
+------------------------------------------------------------------------
+Department ID       : D005
+Service scope       : Streetlights, power supply and electrical hazards
+Jurisdiction type   : District-wide
+Jurisdiction mapping: All 16 sample talukas: Nanded; Ardhapur; Mudkhed; Bhokar; Biloli; Degloor; Kandhar; Loha; Naigaon; Hadgaon; Kinwat; Mahur; Dharmabad; Umri; Himayatnagar; Mukhed
+Demo contact email  : demo-electricity@example.invalid
+Contact channel     : Mock email + mock webhook
+Mock webhook ID     : MOCK-WEBHOOK-D005
+Real contact        : No
+Notes               : Synthetic demo routing entry; not an official government contact or directory.
+
+06. Revenue Department
+------------------------------------------------------------------------
+Department ID       : D006
+Service scope       : Land records, certificates and revenue administration
+Jurisdiction type   : District-wide
+Jurisdiction mapping: All 16 sample talukas: Nanded; Ardhapur; Mudkhed; Bhokar; Biloli; Degloor; Kandhar; Loha; Naigaon; Hadgaon; Kinwat; Mahur; Dharmabad; Umri; Himayatnagar; Mukhed
+Demo contact email  : demo-revenue@example.invalid
+Contact channel     : Mock email + mock webhook
+Mock webhook ID     : MOCK-WEBHOOK-D006
+Real contact        : No
+Notes               : Synthetic demo routing entry; not an official government contact or directory.
+
+07. Rural Development Department
+------------------------------------------------------------------------
+Department ID       : D007
+Service scope       : Gram panchayat services and rural infrastructure
+Jurisdiction type   : District-wide
+Jurisdiction mapping: All 16 sample talukas: Nanded; Ardhapur; Mudkhed; Bhokar; Biloli; Degloor; Kandhar; Loha; Naigaon; Hadgaon; Kinwat; Mahur; Dharmabad; Umri; Himayatnagar; Mukhed
+Demo contact email  : demo-rural@example.invalid
+Contact channel     : Mock email + mock webhook
+Mock webhook ID     : MOCK-WEBHOOK-D007
+Real contact        : No
+Notes               : Synthetic demo routing entry; not an official government contact or directory.
+
+08. Municipal Administration
+------------------------------------------------------------------------
+Department ID       : D008
+Service scope       : Urban civic services, public spaces and municipal assets
+Jurisdiction type   : District-wide
+Jurisdiction mapping: All 16 sample talukas: Nanded; Ardhapur; Mudkhed; Bhokar; Biloli; Degloor; Kandhar; Loha; Naigaon; Hadgaon; Kinwat; Mahur; Dharmabad; Umri; Himayatnagar; Mukhed
+Demo contact email  : demo-municipal@example.invalid
+Contact channel     : Mock email + mock webhook
+Mock webhook ID     : MOCK-WEBHOOK-D008
+Real contact        : No
+Notes               : Synthetic demo routing entry; not an official government contact or directory.
+
+09. Women and Child Development Department
+------------------------------------------------------------------------
+Department ID       : D009
+Service scope       : Women and child welfare service access
+Jurisdiction type   : District-wide
+Jurisdiction mapping: All 16 sample talukas: Nanded; Ardhapur; Mudkhed; Bhokar; Biloli; Degloor; Kandhar; Loha; Naigaon; Hadgaon; Kinwat; Mahur; Dharmabad; Umri; Himayatnagar; Mukhed
+Demo contact email  : demo-wcd@example.invalid
+Contact channel     : Mock email + mock webhook
+Mock webhook ID     : MOCK-WEBHOOK-D009
+Real contact        : No
+Notes               : Synthetic demo routing entry; not an official government contact or directory.
+
+10. Social Justice Department
+------------------------------------------------------------------------
+Department ID       : D010
+Service scope       : Social welfare scheme access and inclusion
+Jurisdiction type   : District-wide
+Jurisdiction mapping: All 16 sample talukas: Nanded; Ardhapur; Mudkhed; Bhokar; Biloli; Degloor; Kandhar; Loha; Naigaon; Hadgaon; Kinwat; Mahur; Dharmabad; Umri; Himayatnagar; Mukhed
+Demo contact email  : demo-socialjustice@example.invalid
+Contact channel     : Mock email + mock webhook
+Mock webhook ID     : MOCK-WEBHOOK-D010
+Real contact        : No
+Notes               : Synthetic demo routing entry; not an official government contact or directory.
+
+11. Education Department
+------------------------------------------------------------------------
+Department ID       : D011
+Service scope       : Government school facilities and education services
+Jurisdiction type   : District-wide
+Jurisdiction mapping: All 16 sample talukas: Nanded; Ardhapur; Mudkhed; Bhokar; Biloli; Degloor; Kandhar; Loha; Naigaon; Hadgaon; Kinwat; Mahur; Dharmabad; Umri; Himayatnagar; Mukhed
+Demo contact email  : demo-education@example.invalid
+Contact channel     : Mock email + mock webhook
+Mock webhook ID     : MOCK-WEBHOOK-D011
+Real contact        : No
+Notes               : Synthetic demo routing entry; not an official government contact or directory.
+
+12. Transport Department
+------------------------------------------------------------------------
+Department ID       : D012
+Service scope       : Public transport stops, bus services and road safety
+Jurisdiction type   : District-wide
+Jurisdiction mapping: All 16 sample talukas: Nanded; Ardhapur; Mudkhed; Bhokar; Biloli; Degloor; Kandhar; Loha; Naigaon; Hadgaon; Kinwat; Mahur; Dharmabad; Umri; Himayatnagar; Mukhed
+Demo contact email  : demo-transport@example.invalid
+Contact channel     : Mock email + mock webhook
+Mock webhook ID     : MOCK-WEBHOOK-D012
+Real contact        : No
+Notes               : Synthetic demo routing entry; not an official government contact or directory.
+
+13. Agriculture Department
+------------------------------------------------------------------------
+Department ID       : D013
+Service scope       : Agricultural extension services and input-related grievances
+Jurisdiction type   : District-wide
+Jurisdiction mapping: All 16 sample talukas: Nanded; Ardhapur; Mudkhed; Bhokar; Biloli; Degloor; Kandhar; Loha; Naigaon; Hadgaon; Kinwat; Mahur; Dharmabad; Umri; Himayatnagar; Mukhed
+Demo contact email  : demo-agriculture@example.invalid
+Contact channel     : Mock email + mock webhook
+Mock webhook ID     : MOCK-WEBHOOK-D013
+Real contact        : No
+Notes               : Synthetic demo routing entry; not an official government contact or directory.
+
+14. Animal Husbandry Department
+------------------------------------------------------------------------
+Department ID       : D014
+Service scope       : Veterinary services and stray/livestock issues
+Jurisdiction type   : District-wide
+Jurisdiction mapping: All 16 sample talukas: Nanded; Ardhapur; Mudkhed; Bhokar; Biloli; Degloor; Kandhar; Loha; Naigaon; Hadgaon; Kinwat; Mahur; Dharmabad; Umri; Himayatnagar; Mukhed
+Demo contact email  : demo-animal@example.invalid
+Contact channel     : Mock email + mock webhook
+Mock webhook ID     : MOCK-WEBHOOK-D014
+Real contact        : No
+Notes               : Synthetic demo routing entry; not an official government contact or directory.
+
+15. Food and Civil Supplies Department
+------------------------------------------------------------------------
+Department ID       : D015
+Service scope       : Public distribution system and ration services
+Jurisdiction type   : District-wide
+Jurisdiction mapping: All 16 sample talukas: Nanded; Ardhapur; Mudkhed; Bhokar; Biloli; Degloor; Kandhar; Loha; Naigaon; Hadgaon; Kinwat; Mahur; Dharmabad; Umri; Himayatnagar; Mukhed
+Demo contact email  : demo-pds@example.invalid
+Contact channel     : Mock email + mock webhook
+Mock webhook ID     : MOCK-WEBHOOK-D015
+Real contact        : No
+Notes               : Synthetic demo routing entry; not an official government contact or directory.
+
+16. Police / Public Safety Liaison
+------------------------------------------------------------------------
+Department ID       : D016
+Service scope       : Public safety concerns requiring authorised review
+Jurisdiction type   : District-wide
+Jurisdiction mapping: All 16 sample talukas: Nanded; Ardhapur; Mudkhed; Bhokar; Biloli; Degloor; Kandhar; Loha; Naigaon; Hadgaon; Kinwat; Mahur; Dharmabad; Umri; Himayatnagar; Mukhed
+Demo contact email  : demo-safety@example.invalid
+Contact channel     : Mock email + mock webhook
+Mock webhook ID     : MOCK-WEBHOOK-D016
+Real contact        : No
+Notes               : Synthetic demo routing entry; not an official government contact or directory.
+
+17. District Women Support Cell
+------------------------------------------------------------------------
+Department ID       : D017
+Service scope       : Confidential women-safety and harassment-related intake
+Jurisdiction type   : District-wide
+Jurisdiction mapping: All 16 sample talukas: Nanded; Ardhapur; Mudkhed; Bhokar; Biloli; Degloor; Kandhar; Loha; Naigaon; Hadgaon; Kinwat; Mahur; Dharmabad; Umri; Himayatnagar; Mukhed
+Demo contact email  : demo-womensupport@example.invalid
+Contact channel     : Mock email + mock webhook
+Mock webhook ID     : MOCK-WEBHOOK-D017
+Real contact        : No
+Notes               : Synthetic demo routing entry; not an official government contact or directory.
+
+18. District Child Protection Unit
+------------------------------------------------------------------------
+Department ID       : D018
+Service scope       : Child protection and child-safety referrals
+Jurisdiction type   : District-wide
+Jurisdiction mapping: All 16 sample talukas: Nanded; Ardhapur; Mudkhed; Bhokar; Biloli; Degloor; Kandhar; Loha; Naigaon; Hadgaon; Kinwat; Mahur; Dharmabad; Umri; Himayatnagar; Mukhed
+Demo contact email  : demo-childprotection@example.invalid
+Contact channel     : Mock email + mock webhook
+Mock webhook ID     : MOCK-WEBHOOK-D018
+Real contact        : No
+Notes               : Synthetic demo routing entry; not an official government contact or directory.
+
+19. Disaster Management Cell
+------------------------------------------------------------------------
+Department ID       : D019
+Service scope       : Flooding, storm damage and emergency coordination
+Jurisdiction type   : District-wide
+Jurisdiction mapping: All 16 sample talukas: Nanded; Ardhapur; Mudkhed; Bhokar; Biloli; Degloor; Kandhar; Loha; Naigaon; Hadgaon; Kinwat; Mahur; Dharmabad; Umri; Himayatnagar; Mukhed
+Demo contact email  : demo-disaster@example.invalid
+Contact channel     : Mock email + mock webhook
+Mock webhook ID     : MOCK-WEBHOOK-D019
+Real contact        : No
+Notes               : Synthetic demo routing entry; not an official government contact or directory.
+
+20. District Grievance Coordination Cell
+------------------------------------------------------------------------
+Department ID       : D020
+Service scope       : Cross-department routing, tracking and escalation
+Jurisdiction type   : District-wide
+Jurisdiction mapping: All 16 sample talukas: Nanded; Ardhapur; Mudkhed; Bhokar; Biloli; Degloor; Kandhar; Loha; Naigaon; Hadgaon; Kinwat; Mahur; Dharmabad; Umri; Himayatnagar; Mukhed
+Demo contact email  : demo-grievance@example.invalid
+Contact channel     : Mock email + mock webhook
+Mock webhook ID     : MOCK-WEBHOOK-D020
+Real contact        : No
+Notes               : Synthetic demo routing entry; not an official government contact or directory.
+
+========================================================================
