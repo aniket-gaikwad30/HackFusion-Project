@@ -44,7 +44,7 @@ const policyStateSchema = new mongoose.Schema(
       type: [
         {
           version: String,
-          errors: [String],
+          validationErrors: [String],
           rejectedAt: { type: Date, default: Date.now },
         },
       ],

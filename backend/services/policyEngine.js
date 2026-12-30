@@ -417,7 +417,7 @@ export async function applyLivePolicyUpdate({
   if (!validation.valid) {
     state.rejectedUpdates.push({
       version: bundle.version || "UNKNOWN",
-      errors: validation.errors,
+      validationErrors: validation.errors,
       rejectedAt: new Date(),
     });
     await state.save();

@@ -57,7 +57,7 @@ const Signup = () => {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-white via-[#eef8fd] to-[#cce8f8]">
+    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-white via-[#eef8fd] to-[#4F98C9]">
 
       <div className="bg-white p-8 rounded-xl shadow-lg w-96">
 

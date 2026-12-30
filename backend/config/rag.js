@@ -4,7 +4,11 @@ import { GoogleGenerativeAIEmbeddings } from "@langchain/google-genai";
 import { QdrantVectorStore } from "@langchain/qdrant";
 import { QdrantClient } from "@qdrant/js-client-rest";
 
-dotenv.config();
+import path from "path";
+import { fileURLToPath } from "url";
+
+const __ragEnvPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../.env");
+dotenv.config({ path: __ragEnvPath });
 
 const COLLECTION_NAME =
   process.env.QDRANT_COLLECTION || "grievances";

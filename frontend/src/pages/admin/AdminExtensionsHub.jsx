@@ -300,7 +300,7 @@ export default function AdminExtensionsHub() {
               <div className="space-y-2 max-h-48 overflow-y-auto">
                 {(policy?.rejectedUpdates || []).map((r, i) => (
                   <div key={i} className="text-xs bg-red-50 text-red-800 p-2 rounded">
-                    <strong>{r.version}</strong>: {(r.errors || []).join("; ")}
+                    <strong>{r.version}</strong>: {(r.validationErrors || r.errors || []).join("; ")}
                   </div>
                 ))}
               </div>

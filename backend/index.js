@@ -35,7 +35,11 @@ import {
   retrieveDocuments,
 } from "./config/rag.js";
 
-dotenv.config();
+import { fileURLToPath } from "url";
+import path from "path";
+
+const __envPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".env");
+dotenv.config({ path: __envPath });
 
 const app = express();
 
@@ -157,7 +161,7 @@ const model = new ChatGoogleGenerativeAI({
 
   apiKey: process.env.GOOGLE_API_KEY,
 
-  model: process.env.GEMINI_MODEL,
+  model: process.env.GEMINI_MODEL || "gemini-2.5-flash",
 
   temperature: 0,
 
@@ -1158,6 +1162,18 @@ app.get("/api/test", (req, res) => {
 
 });
 
+// Production JSON 404 & global error handler
+app.use("/api", (req, res) => {
+  res.status(404).json({ message: `API route not found: ${req.method} ${req.originalUrl}` });
+});
+
+app.use((err, req, res, _next) => {
+  console.error("Unhandled server error:", err);
+  res.status(err.status || 500).json({
+    message: err.message || "Internal server error",
+  });
+});
+
 // ==========================================
 // 23. START SERVER
 // ==========================================
@@ -1178,13 +1194,16 @@ async function startServer() {
       "MongoDB Connected Successfully!"
     );
 
-    // Initialize Qdrant and embeddings.
-
-    await initializeRAG();
-
-    console.log(
-      "RAG initialized successfully!"
-    );
+    // Initialize Qdrant and embeddings (non-fatal if Qdrant is temporarily unreachable).
+    try {
+      await initializeRAG();
+      console.log("RAG initialized successfully!");
+    } catch (ragErr) {
+      console.warn(
+        "RAG initialization skipped (Qdrant unavailable):",
+        ragErr.message
+      );
+    }
 
     // Start server only after dependencies
     // are ready.

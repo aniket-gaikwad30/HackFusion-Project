@@ -23,12 +23,6 @@ const CATEGORIES = [
   ["Something else", "Other problems are also sent to a person for review."],
 ];
 
-const VOICE_LANGUAGES = [
-  ["hi-IN", "हिन्दी"],
-  ["mr-IN", "मराठी"],
-  ["en-IN", "English"],
-];
-
 const readStored = (key) => {
   try {
     return localStorage.getItem(key);
@@ -43,19 +37,7 @@ const primaryButton =
 export default function LandingPage({ onGetStarted }) {
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
-  const [voiceLang, setVoiceLang] = useState(
-    () => readStored("voiceLang") || "hi-IN"
-  );
   const isSignedIn = Boolean(readStored("token"));
-
-  const changeVoiceLang = (code) => {
-    setVoiceLang(code);
-    try {
-      localStorage.setItem("voiceLang", code);
-    } catch {
-      // Storage is blocked: the choice lasts for this visit only.
-    }
-  };
 
   const lines = [
     [80, 90, 290, 10],
