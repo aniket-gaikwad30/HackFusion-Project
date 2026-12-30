@@ -1,7 +1,7 @@
 import axios from "axios";
 
 const API = axios.create({
-  baseURL: "https://hackfusion-project-tpcv.onrender.com/api",
+  baseURL: "https://hackfusion-project-tpcv.onrender.com/api/",
 });
 
 API.interceptors.request.use((config) => {
