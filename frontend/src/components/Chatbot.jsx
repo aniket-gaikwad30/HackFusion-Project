@@ -30,6 +30,8 @@ export default function Chatbot() {
   const [loading, setLoading] = useState(false);
   const [draft, setDraft] = useState(null);
   const [draftId, setDraftId] = useState(null);
+  const [policyApplied, setPolicyApplied] = useState(null);
+  const [autoTasks, setAutoTasks] = useState([]);
   const [threadId, setThreadId] = useState(makeId);
   const [confirmed, setConfirmed] = useState(false);
   const bottomRef = useRef(null);
@@ -60,6 +62,8 @@ export default function Chatbot() {
       console.log("analyze response:", data);
 
       setDraft(data.draft || null);
+      setPolicyApplied(data.policyApplied || null);
+      setAutoTasks(Array.isArray(data.tasks) ? data.tasks : []);
 
       if (data.completed && data.draftId) {
         setDraftId(data.draftId);
@@ -119,6 +123,8 @@ Please save your reference number to track your grievance.`
     setInput("");
     setDraft(null);
     setDraftId(null);
+    setPolicyApplied(null);
+    setAutoTasks([]);
     setConfirmed(false);
     setThreadId(makeId());
   };
@@ -185,7 +191,12 @@ Please save your reference number to track your grievance.`
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
               {[
-                ["Category", draft.category],
+                ["Category", draft.category || draft.categoryId || "Unclassified"],
+                ["Subcategory", draft.subcategory || "—"],
+                ["Department", policyApplied?.department || "Pending Assignment"],
+                ["Assigned Officer", policyApplied?.assignedOfficerName || "Auto-assigned"],
+                ["Urgency", policyApplied?.priority || "MEDIUM"],
+                ["SLA", policyApplied?.slaDays ? `${policyApplied.slaDays} days` : "5 days"],
                 ["Language", draft.language],
                 ["Location", draft.location || "Not provided"],
                 [
@@ -201,6 +212,19 @@ Please save your reference number to track your grievance.`
                 </div>
               ))}
             </div>
+            {autoTasks.length > 0 && (
+              <div className="mt-4 p-3 rounded-lg bg-white border border-blue-200 text-xs space-y-1">
+                <p className="font-bold text-blue-900">
+                  Auto-Split Linked Tasks ({autoTasks.length}):
+                </p>
+                {autoTasks.map((t) => (
+                  <p key={t.taskId} className="text-slate-700">
+                    • <strong>{t.taskId}</strong>: {t.title} — {t.departmentName} ({t.status}
+                    {t.dependsOn?.length ? `, waits on ${t.dependsOn.join(", ")}` : ""})
+                  </p>
+                ))}
+              </div>
+            )}
             <p className="mt-4 text-slate-500 font-medium text-sm">Description</p>
             <p className="text-slate-800 text-sm mt-1">{draft.description}</p>
             <button

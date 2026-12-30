@@ -833,7 +833,11 @@ app.post(
         );
 
         return res.json({
-          draft,
+          draft: {
+            ...draft,
+            category: partialRouting.category,
+            subcategory: partialRouting.subcategory,
+          },
           reply,
           completed: false,
         });
@@ -924,10 +928,15 @@ app.post(
 
       return res.json({
         draftId: saved._id,
-        draft,
+        draft: {
+          ...draft,
+          category: routing.category,
+          subcategory: routing.subcategory,
+        },
         reply: `${reply}${securityNotice}`,
         evidence,
         possibleDuplicates: duplicates,
+        tasks: saved.tasks || [],
         policyApplied: {
           version: routing.policyVersion,
           department: routing.assignedDepartmentName,

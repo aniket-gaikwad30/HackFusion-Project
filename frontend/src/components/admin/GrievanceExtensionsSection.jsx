@@ -468,6 +468,15 @@ export default function GrievanceExtensionsSection({ grievance, onRefresh }) {
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2">
+                    {t.status === "READY" && (
+                      <button
+                        onClick={() => handleTaskStatus(t.taskId, "IN_PROGRESS")}
+                        disabled={busy}
+                        className="px-3 py-1 text-xs font-semibold bg-blue-600 text-white rounded-lg"
+                      >
+                        Start Work
+                      </button>
+                    )}
                     {t.status !== "COMPLETED" && (
                       <button
                         onClick={() => handleTaskStatus(t.taskId, "COMPLETED")}

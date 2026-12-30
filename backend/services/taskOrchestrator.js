@@ -39,12 +39,15 @@ export async function addLinkedTasks(grievanceId, taskInputs, actorName = "Admin
   const grievance = await Grievance.findById(grievanceId);
   if (!grievance) throw new Error("Grievance not found");
 
+  const existingIds = new Set((grievance.tasks || []).map((t) => t.taskId));
   const existingCount = (grievance.tasks || []).length;
   const created = [];
 
   for (let i = 0; i < taskInputs.length; i++) {
     const input = taskInputs[i];
     const taskId = input.taskId || `T-${existingCount + i + 1}-${crypto.randomUUID().slice(0, 4).toUpperCase()}`;
+    if (existingIds.has(taskId)) continue;
+    existingIds.add(taskId);
     const slaDays = Number(input.slaDays || 3);
     const deadline = input.deadline
       ? new Date(input.deadline)
@@ -235,9 +238,14 @@ export async function transferLinkedTask(
   }
 
   // Normal transfer
+  const nextAssignment = await assignDepartmentAndOfficer(
+    toDepartmentId,
+    toDepartmentName
+  );
   task.departmentId = toDepartmentId;
   task.departmentName = toDepartmentName;
-  task.ownerName = `${toDepartmentName} - Duty Officer`;
+  task.ownerName =
+    nextAssignment.assignedOfficerName || `${toDepartmentName} - Duty Officer`;
 
   grievance.statusHistory.push({
     previousStatus: grievance.status,
