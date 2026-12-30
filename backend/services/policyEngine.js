@@ -5,6 +5,7 @@ import { fileURLToPath } from "url";
 import PolicyState from "../models/PolicyState.js";
 import Grievance from "../models/Grievance.js";
 import Department from "../models/Department.js";
+import { assignDepartmentAndOfficer } from "./grievanceRoutingService.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -471,6 +472,15 @@ export async function applyLivePolicyUpdate({
     g.policyVersion = bundle.version;
     g.assignedDepartmentCode = effective.department_id;
     g.assignedDepartmentName = effective.department_name;
+    const deptChanged = prevDept !== effective.department_name;
+    if (deptChanged || !g.assignedOfficer) {
+      const assignment = await assignDepartmentAndOfficer(
+        effective.department_id,
+        effective.department_name
+      );
+      g.assignedDepartment = assignment.assignedDepartment;
+      g.assignedOfficer = assignment.assignedOfficer;
+    }
     g.slaDays = effective.sla_days;
     g.dueAt = newDueAt;
     if (!g.originalSubmittedAt) {

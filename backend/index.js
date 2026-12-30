@@ -166,6 +166,10 @@ function buildDraftSchema(categoryIds) {
 
     categoryId: z.enum(enumValues).nullable(),
 
+    urgency: z.enum(["LOW", "MEDIUM", "HIGH", "URGENT"]).nullable(),
+
+    urgencyReason: z.string(),
+
     description: z.string(),
 
     location: z.string(),
@@ -238,10 +242,17 @@ GRIEVANCE EXTRACTION RULES:
 5. Identify missing essential details (location is always required for complaints).
 6. Never ask for information already provided.
 7. Keep description factual and concise.
-8. Respond in the citizen's language (English, Hindi, or Marathi only).
+8. Classify urgency accurately:
+   - URGENT: Immediate life/safety threat, exposed live electric wire, severe flooding, harassment/child safety, hospital/emergency access blocked.
+   - HIGH: Major civic disruption (large pothole on main road, burst water main, blocked drainage near homes/schools, multi-day outage affecting many people).
+   - MEDIUM: Standard service issue affecting daily routine (regular street pothole, single streetlight out, missed waste collection, water pressure drop).
+   - LOW: Minor non-urgent/cosmetic issue or routine administrative/certificate delay with no safety risk.
+   Provide a concise 1-sentence urgencyReason.
+9. Respond in the citizen's language (English, Hindi, or Marathi only).
 
 For non-complaint intents:
 - categoryId must be null.
+- urgency must be null and urgencyReason must be "".
 - missingDetails must be empty.
 - description and location must be "".
 
@@ -272,7 +283,6 @@ Return structured output only.
   ) {
     draft.missingDetails.push("location");
   }
-
   return {
     draft,
   };
@@ -841,6 +851,8 @@ app.post(
         taluka,
         customFields,
         confidence: draft.confidence,
+        aiUrgency: draft.urgency,
+        aiUrgencyReason: draft.urgencyReason,
       });
 
       const existingThreadDraft = await Grievance.findOne({
@@ -861,6 +873,8 @@ app.post(
         policyVersion: routing.policyVersion,
         assignedDepartmentCode: routing.assignedDepartmentCode,
         assignedDepartmentName: routing.assignedDepartmentName,
+        assignedDepartment: routing.assignedDepartment,
+        assignedOfficer: routing.assignedOfficer,
         slaDays: routing.slaDays,
         priority: routing.priority,
         description: draft.description,
@@ -878,6 +892,7 @@ app.post(
           confidence:
             typeof draft.confidence === "number" ? draft.confidence : null,
           language: draft.language || null,
+          urgencyReason: routing.urgencyReason || null,
         },
         status: "DRAFT",
       };
@@ -909,6 +924,9 @@ app.post(
         policyApplied: {
           version: routing.policyVersion,
           department: routing.assignedDepartmentName,
+          assignedOfficerName: routing.assignedOfficerName || "Unassigned",
+          priority: routing.priority,
+          urgencyReason: routing.urgencyReason,
           slaDays: routing.slaDays,
           missingFields: routing.missingFields,
           needsHumanReview: routing.needsHumanReview,
@@ -1112,8 +1130,9 @@ app.get(
       })
 
         .select(
-          "referenceNumber category categoryId subcategory description location taluka status priority policyVersion assignedDepartmentName slaDays dueAt originalSubmittedAt customFields missingFields tasks escalation disputeHistory statusHistory securityAuditLogs citizenEngagement identityProtected createdAt"
+          "referenceNumber category categoryId subcategory description location taluka status priority policyVersion assignedDepartmentName assignedOfficer aiMetadata slaDays dueAt originalSubmittedAt customFields missingFields tasks escalation disputeHistory statusHistory securityAuditLogs citizenEngagement identityProtected createdAt"
         )
+        .populate("assignedOfficer", "name email")
 
         .sort({
           createdAt: -1,

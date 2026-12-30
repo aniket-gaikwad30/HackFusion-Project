@@ -86,6 +86,8 @@ router.post("/grievances/submit-idempotent", requireAuth, async (req, res) => {
       description,
       location = "",
       taluka = "",
+      urgency = null,
+      urgencyReason = "",
       customFields = {},
       isDraft = false,
       draftId = null,
@@ -127,6 +129,8 @@ router.post("/grievances/submit-idempotent", requireAuth, async (req, res) => {
       taluka,
       customFields,
       confidence: 1,
+      aiUrgency: urgency,
+      aiUrgencyReason: urgencyReason,
     });
 
     const now = await getSimulatedNow();
@@ -161,9 +165,15 @@ router.post("/grievances/submit-idempotent", requireAuth, async (req, res) => {
         existingDraft.subcategory = routing.subcategory;
         existingDraft.assignedDepartmentCode = routing.assignedDepartmentCode;
         existingDraft.assignedDepartmentName = routing.assignedDepartmentName;
+        existingDraft.assignedDepartment = routing.assignedDepartment;
+        existingDraft.assignedOfficer = routing.assignedOfficer;
         existingDraft.policyVersion = routing.policyVersion;
         existingDraft.slaDays = routing.slaDays;
         existingDraft.priority = routing.priority;
+        existingDraft.aiMetadata = {
+          ...(existingDraft.aiMetadata || {}),
+          urgencyReason: routing.urgencyReason || null,
+        };
         existingDraft.sensitive = routing.sensitive;
         existingDraft.identityProtected = routing.identityProtected;
         existingDraft.needsHumanReview = routing.needsHumanReview;
@@ -207,6 +217,8 @@ router.post("/grievances/submit-idempotent", requireAuth, async (req, res) => {
       policyVersion: routing.policyVersion,
       assignedDepartmentCode: routing.assignedDepartmentCode,
       assignedDepartmentName: routing.assignedDepartmentName,
+      assignedDepartment: routing.assignedDepartment,
+      assignedOfficer: routing.assignedOfficer,
       slaDays: routing.slaDays,
       originalSubmittedAt: isDraft ? null : now,
       dueAt: isDraft ? null : dueAt,
@@ -214,6 +226,11 @@ router.post("/grievances/submit-idempotent", requireAuth, async (req, res) => {
       identityProtected: routing.identityProtected,
       needsHumanReview: routing.needsHumanReview,
       priority: routing.priority,
+      aiMetadata: {
+        confidence: 1,
+        language: "English",
+        urgencyReason: routing.urgencyReason || null,
+      },
       customFields,
       missingFields: routing.missingFields,
       securityAuditLogs: scan.detections,

@@ -661,6 +661,20 @@ export default function CitizenCasesPanel() {
                         Policy {g.policyVersion || "V1"}
                       </span>
 
+                      <span
+                        className={`text-xs px-2.5 py-0.5 rounded-full font-semibold ${
+                          g.priority === "URGENT"
+                            ? "bg-rose-100 text-rose-800"
+                            : g.priority === "HIGH"
+                              ? "bg-orange-100 text-orange-800"
+                              : g.priority === "LOW"
+                                ? "bg-slate-100 text-slate-600"
+                                : "bg-amber-100 text-amber-800"
+                        }`}
+                      >
+                        {g.priority || "MEDIUM"} Urgency
+                      </span>
+
                       {g.escalation?.level > 0 && (
                         <span className="text-xs px-2.5 py-0.5 rounded-full bg-red-100 text-red-700 font-semibold">
                           Escalated L{g.escalation.level} (
@@ -684,6 +698,14 @@ export default function CitizenCasesPanel() {
                       <span className="font-semibold">
                         {g.assignedDepartmentName || "Pending"}
                       </span>
+                      {g.assignedOfficer?.name && (
+                        <>
+                          {" · "}Officer:{" "}
+                          <span className="font-semibold">
+                            {g.assignedOfficer.name}
+                          </span>
+                        </>
+                      )}
                       {" · "}SLA:{" "}
                       <span className="font-semibold">
                         {g.slaDays || 5} days

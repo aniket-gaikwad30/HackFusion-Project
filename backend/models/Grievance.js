@@ -118,6 +118,10 @@ const grievanceSchema = new mongoose.Schema(
         type: String,
         default: null,
       },
+      urgencyReason: {
+        type: String,
+        default: null,
+      },
     },
 
     status: {

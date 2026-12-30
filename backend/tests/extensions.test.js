@@ -9,6 +9,8 @@ import sharp from "sharp";
 import Grievance from "../models/Grievance.js";
 import PolicyState from "../models/PolicyState.js";
 import PreventiveInspection from "../models/PreventiveInspection.js";
+import Department from "../models/Department.js";
+import User from "../models/User.js";
 import {
   validatePolicyBundle,
   getActivePolicyState,
@@ -48,12 +50,16 @@ test.before(async () => {
   await Grievance.deleteMany({});
   await PolicyState.deleteMany({});
   await PreventiveInspection.deleteMany({});
+  await User.deleteMany({});
+  await Department.deleteMany({});
 });
 
 test.after(async () => {
   await Grievance.deleteMany({});
   await PolicyState.deleteMany({});
   await PreventiveInspection.deleteMany({});
+  await User.deleteMany({});
+  await Department.deleteMany({});
   await mongoose.disconnect();
 });
 
@@ -441,4 +447,73 @@ test("Extension 07: Dispute only after resolution, accurate previousStatus & sim
   // Verify previousStatus was captured accurately (not "ESCALATED" -> "ESCALATED" on L0/other, or check statusHistory exists)
   const lastEsc = updated.statusHistory[updated.statusHistory.length - 1];
   assert.equal(lastEsc.newStatus, "ESCALATED");
+});
+
+test("Routing: Assigns active officer by department & distinguishes LOW, MEDIUM, HIGH, URGENT urgency", async () => {
+  const pwdDept = await Department.create({
+    name: "Public Works Department",
+    code: "D001",
+    isActive: true,
+  });
+  const waterDept = await Department.create({
+    name: "Water Supply Department",
+    code: "D002",
+    isActive: true,
+  });
+
+  const pwdOfficer = await User.create({
+    name: "PWD Officer A",
+    email: `pwd_a_${Date.now()}@test.gov`,
+    password: "hashedpassword123",
+    role: "OFFICER",
+    department: pwdDept._id,
+    isActive: true,
+  });
+  const waterOfficer = await User.create({
+    name: "Water Officer B",
+    email: `water_b_${Date.now()}@test.gov`,
+    password: "hashedpassword123",
+    role: "OFFICER",
+    department: waterDept._id,
+    isActive: true,
+  });
+
+  // 1. Low-urgency complaint in D001 (e.g. C002 footpath minor wear)
+  const lowRoute = await computeGrievanceRouting({
+    categoryId: "C002",
+    taluka: "Nanded",
+    aiUrgency: "LOW",
+    aiUrgencyReason: "Minor cosmetic footpath wear with no blockage.",
+  });
+  assert.equal(String(lowRoute.assignedOfficer), String(pwdOfficer._id));
+  assert.equal(lowRoute.assignedOfficerName, "PWD Officer A");
+  assert.equal(lowRoute.priority, "LOW");
+
+  // 2. Medium-urgency complaint in D002 (C003 in Nanded -> D002 Water Supply Department)
+  const medRoute = await computeGrievanceRouting({
+    categoryId: "C003",
+    taluka: "Nanded",
+    aiUrgency: "MEDIUM",
+    aiUrgencyReason: "Moderate water pressure drop in one lane.",
+  });
+  assert.equal(String(medRoute.assignedOfficer), String(waterOfficer._id));
+  assert.equal(medRoute.priority, "MEDIUM");
+
+  // 3. High-urgency complaint elevated by blocked access / impact
+  const highRoute = await computeGrievanceRouting({
+    categoryId: "C001",
+    taluka: "Nanded",
+    aiUrgency: "MEDIUM",
+    customFields: { access_blocked: true, affected_sites: 12 },
+  });
+  assert.equal(String(highRoute.assignedOfficer), String(pwdOfficer._id));
+  assert.equal(highRoute.priority, "HIGH");
+
+  // 4. Urgent safety-critical complaint (C010 exposed wire)
+  const urgentRoute = await computeGrievanceRouting({
+    categoryId: "C010",
+    taluka: "Nanded",
+    aiUrgency: "LOW", // Even if AI underestimated, critical policy enforces URGENT
+  });
+  assert.equal(urgentRoute.priority, "URGENT");
 });
