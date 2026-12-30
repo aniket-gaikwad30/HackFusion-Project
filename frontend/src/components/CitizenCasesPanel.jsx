@@ -773,6 +773,30 @@ export default function CitizenCasesPanel() {
                   </div>
                 )}
 
+                {/* Extension 03: Linked Department Tasks Summary */}
+                {g.tasks?.length > 0 && (
+                  <div className="bg-slate-50 border border-slate-200 p-3 rounded-lg text-xs space-y-1.5">
+                    <p className="font-bold text-slate-800">
+                      Department Tasks ({g.tasks.filter((t) => t.status === "COMPLETED").length}/{g.tasks.length} Completed)
+                    </p>
+                    <div className="space-y-1">
+                      {g.tasks.map((t) => (
+                        <div key={t.taskId} className="flex flex-wrap items-center justify-between gap-2 text-slate-700">
+                          <span>
+                            <strong>{t.taskId}</strong>: {t.title} ({t.ownerName || t.departmentName})
+                          </span>
+                          <span className="font-semibold">
+                            {t.status}
+                            {t.dependsOn?.length > 0 && t.status === "BLOCKED"
+                              ? ` (waiting on ${t.dependsOn.join(", ")})`
+                              : ""}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 {/* Citizen Reminders */}
                 {g.citizenEngagement?.reminders?.length > 0 && (
                   <div className="bg-blue-50 border border-blue-200 p-3 rounded-lg text-xs text-blue-900">

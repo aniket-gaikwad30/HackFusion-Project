@@ -20,6 +20,7 @@ import {
   addLinkedTasks,
   updateLinkedTaskStatus,
   transferLinkedTask,
+  planMultiDepartmentTasks,
 } from "../services/taskOrchestrator.js";
 import {
   verifyFieldRepair,
@@ -202,6 +203,11 @@ router.post("/grievances/submit-idempotent", requireAuth, async (req, res) => {
       }
     }
 
+    const autoTasks = await planMultiDepartmentTasks(
+      `${description || ""} ${complaint || ""}`,
+      now
+    );
+
     const created = await Grievance.create({
       referenceNumber: "GRV-" + crypto.randomUUID().slice(0, 8).toUpperCase(),
       citizenId: req.userId,
@@ -233,6 +239,7 @@ router.post("/grievances/submit-idempotent", requireAuth, async (req, res) => {
       },
       customFields,
       missingFields: routing.missingFields,
+      tasks: autoTasks,
       securityAuditLogs: scan.detections,
       status: nextStatus,
       statusHistory: [

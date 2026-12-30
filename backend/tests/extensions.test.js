@@ -27,6 +27,7 @@ import {
   addLinkedTasks,
   updateLinkedTaskStatus,
   transferLinkedTask,
+  planMultiDepartmentTasks,
 } from "../services/taskOrchestrator.js";
 import { verifyFieldRepair } from "../services/evidenceVerifier.js";
 import { analyzeRecurringHotspots } from "../services/hotspotAnalyzer.js";
@@ -164,7 +165,19 @@ test("Extension 02: English, Hindi & Marathi prompt injection detection + PII re
   assert.match(trace.description, /\[REDACTED_PHONE\]/);
 });
 
-test("Extension 03: Task dependency blocking & A -> B -> A loop detection", async () => {
+test("Extension 03: Auto-split multi-dept complaint, dependency blocking & A -> B -> A loop detection", async () => {
+  const autoPlanned = await planMultiDepartmentTasks(
+    "A burst water pipe damaged the road and a streetlight near Station Road."
+  );
+  assert.equal(autoPlanned.length, 3);
+  const pipeAuto = autoPlanned.find((t) => t.taskId === "T-PIPE");
+  const lightAuto = autoPlanned.find((t) => t.taskId === "T-LIGHT");
+  const roadAuto = autoPlanned.find((t) => t.taskId === "T-ROAD");
+  assert.equal(pipeAuto.status, "READY");
+  assert.equal(lightAuto.status, "READY");
+  assert.equal(roadAuto.status, "BLOCKED");
+  assert.deepEqual(roadAuto.dependsOn, ["T-PIPE"]);
+
   const tasks = [
     { taskId: "T-PIPE", status: "READY", dependsOn: [] },
     { taskId: "T-ROAD", status: "BLOCKED", dependsOn: ["T-PIPE"] },
@@ -450,16 +463,16 @@ test("Extension 07: Dispute only after resolution, accurate previousStatus & sim
 });
 
 test("Routing: Assigns active officer by department & distinguishes LOW, MEDIUM, HIGH, URGENT urgency", async () => {
-  const pwdDept = await Department.create({
-    name: "Public Works Department",
-    code: "D001",
-    isActive: true,
-  });
-  const waterDept = await Department.create({
-    name: "Water Supply Department",
-    code: "D002",
-    isActive: true,
-  });
+  const pwdDept = await Department.findOneAndUpdate(
+    { code: "D001" },
+    { $setOnInsert: { name: "Public Works Department", code: "D001", isActive: true } },
+    { upsert: true, returnDocument: "after" }
+  );
+  const waterDept = await Department.findOneAndUpdate(
+    { code: "D002" },
+    { $setOnInsert: { name: "Water Supply Department", code: "D002", isActive: true } },
+    { upsert: true, returnDocument: "after" }
+  );
 
   const pwdOfficer = await User.create({
     name: "PWD Officer A",

@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import Grievance from "../models/Grievance.js";
 import Notification from "../models/Notification.js";
+import { assignDepartmentAndOfficer } from "./grievanceRoutingService.js";
 
 /**
  * Extension 03: Department dependencies and hand-off loop detection.
@@ -49,13 +50,24 @@ export async function addLinkedTasks(grievanceId, taskInputs, actorName = "Admin
       ? new Date(input.deadline)
       : new Date(Date.now() + slaDays * 24 * 60 * 60 * 1000);
 
+    let ownerName = input.ownerName;
+    if (!ownerName) {
+      const assignment = await assignDepartmentAndOfficer(
+        input.departmentId,
+        input.departmentName
+      );
+      ownerName =
+        assignment.assignedOfficerName ||
+        `${input.departmentName} - Duty Officer`;
+    }
+
     grievance.tasks.push({
       taskId,
       title: input.title,
       description: input.description || "",
       departmentId: input.departmentId,
       departmentName: input.departmentName,
-      ownerName: input.ownerName || `${input.departmentName} - Duty Officer`,
+      ownerName,
       priority: input.priority || "MEDIUM",
       deadline,
       status: (input.dependsOn || []).length > 0 ? "BLOCKED" : "READY",
@@ -244,4 +256,100 @@ export async function transferLinkedTask(
     grievance,
     message: `Task ${taskId} transferred to ${toDepartmentName}.`,
   };
+}
+
+/**
+ * Automatically detect and split a multi-department complaint into linked tasks
+ * with owners, deadlines, statuses, and prerequisite dependencies.
+ */
+export async function planMultiDepartmentTasks(complaintText, baseDate = new Date()) {
+  const text = String(complaintText || "").toLowerCase();
+  if (!text) return [];
+
+  const hasWaterPipe =
+    /\b(pipe|pipeline|water\s+main|leak|leaking|burst)\b/i.test(text) ||
+    /(पाइप|पाणी|पानी|गळती|रिसाव)/i.test(text);
+  const hasRoad =
+    /\b(road|pothole|street|asphalt|footpath|pavement)\b/i.test(text) ||
+    /(रस्ता|सड़क|खड्डा|गड्ढा)/i.test(text);
+  const hasElectricity =
+    /\b(streetlight|street\s+light|electric|electricity|wire|pole|power|light)\b/i.test(text) ||
+    /(विजे|बिजली|स्ट्रीटलाईट|खांब|खंभा|तार)/i.test(text);
+  const hasDrainage =
+    /\b(drain|drainage|sewer|gutter|flooding)\b/i.test(text) ||
+    /(गटार|नाला|ड्रेनेज)/i.test(text);
+
+  const deptCount = [hasWaterPipe, hasRoad, hasElectricity, hasDrainage].filter(Boolean).length;
+  if (deptCount < 2) {
+    return [];
+  }
+
+  const planned = [];
+  let pipeTaskId = null;
+  let drainTaskId = null;
+
+  if (hasWaterPipe) {
+    pipeTaskId = "T-PIPE";
+    const assign = await assignDepartmentAndOfficer("D002", "Water Supply Department");
+    planned.push({
+      taskId: pipeTaskId,
+      title: "Repair burst water pipe / leakage",
+      departmentId: "D002",
+      departmentName: "Water Supply Department",
+      ownerName: assign.assignedOfficerName || "Water Supply Department - Duty Officer",
+      priority: "URGENT",
+      deadline: new Date(baseDate.getTime() + 2 * 24 * 60 * 60 * 1000),
+      status: "READY",
+      dependsOn: [],
+    });
+  }
+
+  if (hasDrainage) {
+    drainTaskId = "T-DRAIN";
+    const assign = await assignDepartmentAndOfficer("D003", "Sanitation Department");
+    planned.push({
+      taskId: drainTaskId,
+      title: "Clear blocked drainage / sewer",
+      departmentId: "D003",
+      departmentName: "Sanitation Department",
+      ownerName: assign.assignedOfficerName || "Sanitation Department - Duty Officer",
+      priority: "HIGH",
+      deadline: new Date(baseDate.getTime() + 2 * 24 * 60 * 60 * 1000),
+      status: "READY",
+      dependsOn: [],
+    });
+  }
+
+  if (hasElectricity) {
+    const assign = await assignDepartmentAndOfficer("D005", "Electricity Distribution Department");
+    planned.push({
+      taskId: "T-LIGHT",
+      title: "Inspect damaged streetlight / electrical hazard",
+      departmentId: "D005",
+      departmentName: "Electricity Distribution Department",
+      ownerName: assign.assignedOfficerName || "Electricity Distribution Department - Duty Officer",
+      priority: "HIGH",
+      deadline: new Date(baseDate.getTime() + 2 * 24 * 60 * 60 * 1000),
+      status: "READY",
+      dependsOn: [],
+    });
+  }
+
+  if (hasRoad) {
+    const prereqs = [pipeTaskId, drainTaskId].filter(Boolean);
+    const assign = await assignDepartmentAndOfficer("D001", "Public Works Department");
+    planned.push({
+      taskId: "T-ROAD",
+      title: "Repair damaged road surface",
+      departmentId: "D001",
+      departmentName: "Public Works Department",
+      ownerName: assign.assignedOfficerName || "Public Works Department - Duty Officer",
+      priority: "HIGH",
+      deadline: new Date(baseDate.getTime() + 4 * 24 * 60 * 60 * 1000),
+      status: prereqs.length > 0 ? "BLOCKED" : "READY",
+      dependsOn: prereqs,
+    });
+  }
+
+  return recomputeTaskDependencies(planned);
 }

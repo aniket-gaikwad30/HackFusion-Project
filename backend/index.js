@@ -30,6 +30,7 @@ import {
 import { computeGrievanceRouting } from "./services/grievanceRoutingService.js";
 import { scanForAdversarialInputs } from "./services/securityGuard.js";
 import { getSimulatedNow } from "./services/slaClockService.js";
+import { planMultiDepartmentTasks } from "./services/taskOrchestrator.js";
 
 import {
   initializeRAG,
@@ -861,6 +862,11 @@ app.post(
         status: "DRAFT",
       });
 
+      const autoTasks = await planMultiDepartmentTasks(
+        `${draft.description || ""} ${result.complaint || ""}`,
+        new Date()
+      );
+
       const draftData = {
         citizenId: req.userId,
         threadId,
@@ -885,6 +891,7 @@ app.post(
         needsHumanReview: routing.needsHumanReview,
         customFields,
         missingFields: routing.missingFields,
+        tasks: autoTasks,
         securityAuditLogs: allSecurityLogs,
         evidence: evidence || [],
         possibleDuplicates: duplicates || [],

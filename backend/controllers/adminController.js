@@ -665,19 +665,21 @@ export const updateGrievanceStatus = async (req, res) => {
       grievance.rejectionReason = finalReason;
     }
 
-    if (targetStatus === "RESOLVED") {
+    if (targetStatus === "RESOLVED" || targetStatus === "CLOSED") {
       // Extension 03: Grievance must stay open until all linked tasks are complete
       const incompleteTasks = (grievance.tasks || []).filter(
         (t) => t.status !== "COMPLETED"
       );
       if (incompleteTasks.length > 0) {
         return res.status(400).json({
-          message: `Cannot resolve grievance while ${incompleteTasks.length} linked task(s) remain incomplete: ${incompleteTasks
+          message: `Cannot ${targetStatus.toLowerCase()} grievance while ${incompleteTasks.length} linked task(s) remain incomplete: ${incompleteTasks
             .map((t) => `${t.taskId} (${t.status})`)
             .join(", ")}`,
         });
       }
+    }
 
+    if (targetStatus === "RESOLVED") {
       const finalResolution = trimmedResolution || trimmedNote;
       if (!finalResolution) {
         return res.status(400).json({
