@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { ChatGoogleGenerativeAI } from "@langchain/google-genai";
 import Grievance from "../models/Grievance.js";
 
 /**
@@ -91,6 +92,55 @@ function haversineMeters(lat1, lng1, lat2, lng2) {
   return Math.round(2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
 }
 
+function computeByteSimilarity(bufA, bufB) {
+  if (!bufA || !bufB || bufA.length === 0 || bufB.length === 0) return 0;
+  const histA = new Array(16).fill(0);
+  const histB = new Array(16).fill(0);
+  for (let i = 0; i < bufA.length; i++) histA[bufA[i] >> 4]++;
+  for (let i = 0; i < bufB.length; i++) histB[bufB[i] >> 4]++;
+  let dot = 0, magA = 0, magB = 0;
+  for (let i = 0; i < 16; i++) {
+    dot += histA[i] * histB[i];
+    magA += histA[i] * histA[i];
+    magB += histB[i] * histB[i];
+  }
+  if (!magA || !magB) return 0;
+  return Number((dot / (Math.sqrt(magA) * Math.sqrt(magB))).toFixed(3));
+}
+
+async function runVisionComparison(beforeDataUrl, afterDataUrl, complaintText) {
+  if (
+    !process.env.GOOGLE_API_KEY ||
+    !beforeDataUrl?.startsWith("data:image/") ||
+    !afterDataUrl?.startsWith("data:image/")
+  ) {
+    return null;
+  }
+  try {
+    const visionModel = new ChatGoogleGenerativeAI({
+      apiKey: process.env.GOOGLE_API_KEY,
+      model: process.env.GEMINI_MODEL || "gemini-2.5-flash",
+      temperature: 0,
+    });
+    const res = await visionModel.invoke([
+      [
+        "human",
+        [
+          {
+            type: "text",
+            text: `Compare the BEFORE and AFTER field photos for this civic grievance: "${complaintText}". In 2 concise sentences, describe what appears to have changed and any uncertainty. Never claim definitive proof of repair or fraud.`,
+          },
+          { type: "image_url", image_url: beforeDataUrl },
+          { type: "image_url", image_url: afterDataUrl },
+        ],
+      ],
+    ]);
+    return typeof res.content === "string" ? res.content.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function verifyFieldRepair(
   grievanceId,
   { beforePhoto, afterPhoto, notes = "", submittedBy = "Field Officer" }
@@ -98,8 +148,11 @@ export async function verifyFieldRepair(
   const grievance = await Grievance.findById(grievanceId);
   if (!grievance) throw new Error("Grievance not found");
 
+  const beforeBuf = decodeDataUrl(beforePhoto?.dataUrl);
+  const afterBuf = decodeDataUrl(afterPhoto?.dataUrl);
   const before = computePhotoMeta(beforePhoto);
   const after = computePhotoMeta(afterPhoto);
+  const perceptualSimilarity = computeByteSimilarity(beforeBuf, afterBuf);
 
   const matched = [];
   const suspicious = [];
@@ -110,6 +163,10 @@ export async function verifyFieldRepair(
   if (before.hash === after.hash) {
     suspicious.push(
       "After photo is an exact byte-for-byte duplicate of the before photo (reused photograph)."
+    );
+  } else if (perceptualSimilarity >= 0.995 && beforeBuf && afterBuf && beforeBuf.length > 200) {
+    suspicious.push(
+      `After photo has very high structural similarity (${perceptualSimilarity}) to the before photo, indicating a possible cropped or re-saved copy.`
     );
   } else {
     matched.push("Before and after photos are distinct image files.");
@@ -209,12 +266,22 @@ export async function verifyFieldRepair(
     verdict = "NEEDS_MORE_EVIDENCE";
   }
 
-  const explanation =
+  const visionSummary = await runVisionComparison(
+    before.dataUrl,
+    after.dataUrl,
+    grievance.description || grievance.complaint || ""
+  );
+
+  const baseExplanation =
     verdict === "PLAUSIBLE"
       ? `Plausible repair detected for ${grievance.category || "grievance"} at ${grievance.location || "site"}. Visuals, location, and timeline align, though human reviewer sign-off is still required before final closure.`
       : verdict === "DOUBTFUL_NEEDS_REVIEW"
         ? `Doubtful evidence flagged for human review: ${suspicious.join(" ")} An AI assessment alone cannot prove or disprove a repair.`
         : `Additional evidence requested: ${uncertain.join(" ")} Missing metadata does not prove cheating.`;
+
+  const explanation = visionSummary
+    ? `${baseExplanation} AI Vision Note: ${visionSummary}`
+    : baseExplanation;
 
   const verificationId = `VER-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
 

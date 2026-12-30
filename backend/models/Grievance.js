@@ -300,6 +300,11 @@ const grievanceSchema = new mongoose.Schema(
           departmentId: { type: String, required: true },
           departmentName: { type: String, required: true },
           ownerName: { type: String, default: "" },
+          priority: {
+            type: String,
+            enum: ["LOW", "MEDIUM", "HIGH", "URGENT"],
+            default: "MEDIUM",
+          },
           deadline: { type: Date, default: null },
           status: {
             type: String,

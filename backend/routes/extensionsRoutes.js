@@ -2,7 +2,7 @@ import express from "express";
 import crypto from "crypto";
 import mongoose from "mongoose";
 import { requireAuth } from "../middleware/authMiddleware.js";
-import { requireAdmin } from "../middleware/adminMiddleware.js";
+import { requireAdmin, requireOfficerOrAdmin } from "../middleware/adminMiddleware.js";
 import Grievance from "../models/Grievance.js";
 import PreventiveInspection from "../models/PreventiveInspection.js";
 import User from "../models/User.js";
@@ -33,6 +33,7 @@ import {
   evaluateSlaAndSilentCitizens,
   disputeGrievanceResolution,
 } from "../services/slaClockService.js";
+import { seedSyntheticDemoScenarios } from "../services/demoSeeder.js";
 
 const router = express.Router();
 
@@ -345,11 +346,26 @@ router.post("/policy/reset", requireAuth, requireAdmin, async (req, res) => {
   }
 });
 
-// Extension 02: Scan text for prompt injection
-router.post("/security/scan", requireAuth, requireAdmin, async (req, res) => {
+// Extension 02: Scan text for prompt injection & list persisted audit logs
+router.post("/security/scan", requireAuth, requireOfficerOrAdmin, async (req, res) => {
   try {
     const { text, source = "CITIZEN_COMPLAINT" } = req.body || {};
     return res.json(scanForAdversarialInputs(text, source));
+  } catch (err) {
+    return res.status(500).json({ message: err.message });
+  }
+});
+
+router.get("/security/audit-logs", requireAuth, requireOfficerOrAdmin, async (req, res) => {
+  try {
+    const cases = await Grievance.find({
+      "securityAuditLogs.0": { $exists: true },
+    })
+      .select("referenceNumber category status identityProtected securityAuditLogs createdAt")
+      .sort({ updatedAt: -1 })
+      .limit(50)
+      .lean();
+    return res.json(cases);
   } catch (err) {
     return res.status(500).json({ message: err.message });
   }
@@ -574,6 +590,16 @@ router.post("/sla/evaluate", requireAuth, requireAdmin, async (req, res) => {
   try {
     const evaluation = await evaluateSlaAndSilentCitizens();
     return res.json(evaluation);
+  } catch (err) {
+    return res.status(500).json({ message: err.message });
+  }
+});
+
+// Synthetic Nanded Demo Seeder (all 7 extensions)
+router.post("/demo/seed", requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const result = await seedSyntheticDemoScenarios(req.body?.citizenId || String(req.userId));
+    return res.json(result);
   } catch (err) {
     return res.status(500).json({ message: err.message });
   }

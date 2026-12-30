@@ -56,6 +56,7 @@ export async function addLinkedTasks(grievanceId, taskInputs, actorName = "Admin
       departmentId: input.departmentId,
       departmentName: input.departmentName,
       ownerName: input.ownerName || `${input.departmentName} - Duty Officer`,
+      priority: input.priority || "MEDIUM",
       deadline,
       status: (input.dependsOn || []).length > 0 ? "BLOCKED" : "READY",
       dependsOn: input.dependsOn || [],
@@ -201,7 +202,7 @@ export async function transferLinkedTask(
       await Notification.create({
         type: "NEW_GRIEVANCE",
         title: `Hand-off Loop Stopped: ${grievance.referenceNumber}`,
-        message: `Task ${taskId} (${task.title}) bounced between ${fromDeptName} and ${toDeptName} without progress. Transfers stopped; Senior Officer responsibility assigned.`,
+        message: `Task ${taskId} (${task.title}) bounced between ${fromDeptName} and ${toDepartmentName} without progress. Transfers stopped; Senior Officer responsibility assigned.`,
         grievanceId: grievance._id,
         referenceNumber: grievance.referenceNumber,
         category: grievance.category || "OTHER",
@@ -217,7 +218,7 @@ export async function transferLinkedTask(
       loopDetected: true,
       stopped: true,
       grievance,
-      message: `Hand-off loop detected (${fromDeptName} -> ${toDeptName} -> back). Transfers stopped and ${task.escalatedTo} alerted.`,
+      message: `Hand-off loop detected (${fromDeptName} -> ${toDepartmentName} -> back). Transfers stopped and ${task.escalatedTo} alerted.`,
     };
   }
 

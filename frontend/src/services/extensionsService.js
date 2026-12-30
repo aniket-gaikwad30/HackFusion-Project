@@ -69,6 +69,16 @@ export const extensionsService = {
       )
     ).data,
 
+  getSecurityAuditLogs: async () =>
+    (
+      await API.get("/extensions/security/audit-logs", {
+        headers: getHeaders(),
+      })
+    ).data,
+
+  seedDemoScenarios: async () =>
+    (await API.post("/extensions/demo/seed", {}, { headers: getHeaders() })).data,
+
   addLinkedTasks: async (grievanceId, tasks) =>
     (
       await API.post(

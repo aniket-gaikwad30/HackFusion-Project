@@ -1,5 +1,6 @@
 import Grievance from "../models/Grievance.js";
 import PreventiveInspection from "../models/PreventiveInspection.js";
+import { retrieveDocuments } from "../config/rag.js";
 
 /**
  * Extension 06: Recurring hotspots and possible root causes.
@@ -36,6 +37,13 @@ export async function analyzeRecurringHotspots() {
 
   for (const [key, items] of groups.entries()) {
     if (items.length < 2) continue;
+
+    // Sort chronologically by originalSubmittedAt || createdAt
+    items.sort(
+      (a, b) =>
+        new Date(a.originalSubmittedAt || a.createdAt).getTime() -
+        new Date(b.originalSubmittedAt || b.createdAt).getTime()
+    );
 
     // Cluster items into temporal episodes:
     // Reports within SINGLE_INCIDENT_WINDOW_DAYS of each other with no prior resolved repair between them
@@ -98,6 +106,18 @@ export async function analyzeRecurringHotspots() {
 
       const proposedAction = `Propose Preventive Inspection: Structural & root-cause inspection of ${sample.location} (${sample.taluka || "Nanded"}) covering ${catLabel}.`;
 
+      let ragHistoricalMatches = [];
+      try {
+        const docs = await retrieveDocuments(`${catLabel} ${sample.location} ${sample.taluka || "Nanded"}`, 2);
+        ragHistoricalMatches = docs.map((d) => ({
+          source: d.metadata?.source || "Historical Archive",
+          score: d.score,
+          excerpt: String(d.text || "").slice(0, 180),
+        }));
+      } catch {
+        // RAG optional when Qdrant is not initialized
+      }
+
       recurringHotspots.push({
         hotspotKey: key,
         category: sample.category || sample.categoryId,
@@ -110,6 +130,7 @@ export async function analyzeRecurringHotspots() {
         possibleRootCause,
         uncertaintyNote,
         proposedAction,
+        ragHistoricalMatches,
         cases: items.map((c) => ({
           referenceNumber: c.referenceNumber,
           date: c.originalSubmittedAt || c.createdAt,

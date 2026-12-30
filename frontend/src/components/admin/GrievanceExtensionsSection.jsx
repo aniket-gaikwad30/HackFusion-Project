@@ -374,6 +374,34 @@ export default function GrievanceExtensionsSection({ grievance, onRefresh }) {
               </span>
             </div>
             <p className="text-slate-700">{v.comparison?.explanation}</p>
+            {(v.beforePhoto?.dataUrl || v.afterPhoto?.dataUrl) && (
+              <div className="grid grid-cols-2 gap-3 bg-slate-50 p-2.5 rounded-lg">
+                <div>
+                  <p className="text-[11px] font-semibold text-slate-600 mb-1">
+                    Before: {v.beforePhoto?.label}
+                  </p>
+                  {v.beforePhoto?.dataUrl?.startsWith("data:image/") && (
+                    <img
+                      src={v.beforePhoto.dataUrl}
+                      alt="Before repair"
+                      className="h-24 w-full object-contain rounded border border-slate-200 bg-white"
+                    />
+                  )}
+                </div>
+                <div>
+                  <p className="text-[11px] font-semibold text-slate-600 mb-1">
+                    After: {v.afterPhoto?.label}
+                  </p>
+                  {v.afterPhoto?.dataUrl?.startsWith("data:image/") && (
+                    <img
+                      src={v.afterPhoto.dataUrl}
+                      alt="After repair"
+                      className="h-24 w-full object-contain rounded border border-slate-200 bg-white"
+                    />
+                  )}
+                </div>
+              </div>
+            )}
             {v.comparison?.matched?.length > 0 && (
               <p className="text-emerald-700">
                 <strong>Matched:</strong> {v.comparison.matched.join(" | ")}

@@ -103,9 +103,11 @@ const AdminLayout = () => {
       >
         <div className="h-16 px-5 flex items-center justify-between border-b border-slate-800">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center">
-              <Icons.shield className="w-4.5 h-4.5 text-white" />
-            </div>
+            <img
+              src="/logo.jpeg"
+              alt="SAMADHAN AI Logo"
+              className="w-8 h-8 rounded-lg object-cover shrink-0"
+            />
             <div>
               <p className="text-sm font-bold leading-tight">SAMADHAN</p>
               <p className="text-[10px] text-slate-400 tracking-wider uppercase">Admin Portal</p>
@@ -147,9 +149,11 @@ const AdminLayout = () => {
           }`}
         >
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center shrink-0">
-              <Icons.shield className="w-4.5 h-4.5 text-white" />
-            </div>
+            <img
+              src="/logo.jpeg"
+              alt="SAMADHAN AI Logo"
+              className="w-8 h-8 rounded-lg object-cover shrink-0"
+            />
             {!collapsed && (
               <div className="min-w-0">
                 <p className="text-sm font-bold leading-tight truncate">SAMADHAN</p>
