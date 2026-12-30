@@ -1,19 +1,97 @@
 import { useState } from "react";
 import { extensionsService } from "../../services/extensionsService";
 
-// Tiny valid 1x1 / 2x2 base64 PNG samples for instant demo verification
-const SAMPLE_BEFORE_PNG =
-  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEklEQVR42mP8z8BQzwAEjFAMAAZAAQ/7s9MAAAAASUVORK5CYII=";
-const SAMPLE_AFTER_PLAUSIBLE_PNG =
-  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFElEQVR42mNk+M9Qz8BQz8DQwAAAD+YBA/2vZ6gAAAAASUVORK5CYII=";
+// Render a clear visible sample PNG via canvas for demo presets
+function makeSamplePhotoDataUrl(title, bgColor, accentColor, isRepaired = false) {
+  if (typeof document === "undefined") {
+    return "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEklEQVR42mP8z8BQzwAEjFAMAAZAAQ/7s9MAAAAASUVORK5CYII=";
+  }
+  const canvas = document.createElement("canvas");
+  canvas.width = 320;
+  canvas.height = 180;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = bgColor;
+  ctx.fillRect(0, 0, 320, 180);
+
+  // Road surface
+  ctx.fillStyle = "#334155";
+  ctx.fillRect(0, 70, 320, 110);
+
+  if (!isRepaired) {
+    // Pothole / damage
+    ctx.fillStyle = accentColor;
+    ctx.beginPath();
+    ctx.ellipse(160, 125, 58, 26, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#0f172a";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+  } else {
+    // Fresh asphalt patch
+    ctx.fillStyle = accentColor;
+    ctx.fillRect(95, 98, 130, 52);
+    ctx.strokeStyle = "#22c55e";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(95, 98, 130, 52);
+  }
+
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 14px sans-serif";
+  ctx.fillText(title, 14, 28);
+  ctx.font = "11px monospace";
+  ctx.fillText("Nanded Civic Field Photo", 14, 48);
+  return canvas.toDataURL("image/png");
+}
 
 export default function GrievanceExtensionsSection({ grievance, onRefresh }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
   const [beforeFileUrl, setBeforeFileUrl] = useState("");
   const [afterFileUrl, setAfterFileUrl] = useState("");
+  const [showAddTask, setShowAddTask] = useState(false);
+  const [newTaskTitle, setNewTaskTitle] = useState("");
+  const [newTaskDeptId, setNewTaskDeptId] = useState("D001");
+  const [newTaskSlaDays, setNewTaskSlaDays] = useState(3);
+  const [newTaskDependsOn, setNewTaskDependsOn] = useState("");
 
   if (!grievance) return null;
+
+  const DEPT_OPTIONS = [
+    { id: "D001", name: "Public Works Department" },
+    { id: "D002", name: "Water Supply Department" },
+    { id: "D003", name: "Sanitation Department" },
+    { id: "D005", name: "Electricity Distribution Department" },
+    { id: "D021", name: "Road Inspection Cell" },
+    { id: "D022", name: "Water Operations Cell" },
+  ];
+
+  const createCustomTask = async (e) => {
+    e.preventDefault();
+    if (!newTaskTitle.trim()) return;
+    const dept = DEPT_OPTIONS.find((d) => d.id === newTaskDeptId) || DEPT_OPTIONS[0];
+    setBusy(true);
+    setMsg(null);
+    try {
+      await extensionsService.addLinkedTasks(grievance._id, [
+        {
+          title: newTaskTitle.trim(),
+          departmentId: dept.id,
+          departmentName: dept.name,
+          slaDays: Number(newTaskSlaDays) || 3,
+          dependsOn: newTaskDependsOn ? [newTaskDependsOn] : [],
+        },
+      ]);
+      setNewTaskTitle("");
+      setNewTaskDependsOn("");
+      setShowAddTask(false);
+      setMsg("Linked task created.");
+      await onRefresh();
+    } catch (err) {
+      setMsg(err.response?.data?.message || err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const createBurstPipeDemoTasks = async () => {
     setBusy(true);
@@ -92,42 +170,75 @@ export default function GrievanceExtensionsSection({ grievance, onRefresh }) {
     setMsg(null);
     try {
       const now = Date.now();
+      const defaultBefore = makeSamplePhotoDataUrl(
+        "BEFORE: Road Pothole",
+        "#1e293b",
+        "#78350f",
+        false
+      );
+      const defaultAfter = makeSamplePhotoDataUrl(
+        "AFTER: Repaired Surface",
+        "#0f172a",
+        "#475569",
+        true
+      );
+      const beforeUrl = beforeFileUrl || defaultBefore;
+      const afterUrl = afterFileUrl || defaultAfter;
+
       const payload =
-        mode === "plausible"
+        mode === "uploaded"
           ? {
-              notes: "Plausible repair with matching GPS and valid chronological timestamps",
+              notes: "Officer-uploaded before and after field photos",
               beforePhoto: {
-                label: "Before repair",
-                dataUrl: beforeFileUrl || SAMPLE_BEFORE_PNG,
+                label: "Before repair (Uploaded)",
+                dataUrl: beforeUrl,
                 lat: 19.1383,
                 lng: 77.321,
                 capturedAt: new Date(now - 3600 * 1000).toISOString(),
               },
               afterPhoto: {
-                label: "After repair",
-                dataUrl: afterFileUrl || SAMPLE_AFTER_PLAUSIBLE_PNG,
+                label: "After repair (Uploaded)",
+                dataUrl: afterUrl,
                 lat: 19.1384,
                 lng: 77.3211,
                 capturedAt: new Date(now).toISOString(),
               },
             }
-          : {
-              notes: "Reused before photo & mismatched GPS location",
-              beforePhoto: {
-                label: "Before repair",
-                dataUrl: beforeFileUrl || SAMPLE_BEFORE_PNG,
-                lat: 19.1383,
-                lng: 77.321,
-                capturedAt: new Date(now - 3600 * 1000).toISOString(),
-              },
-              afterPhoto: {
-                label: "Reused / mismatched after photo",
-                dataUrl: beforeFileUrl || SAMPLE_BEFORE_PNG, // Reused!
-                lat: 19.25,
-                lng: 77.45, // > 15km away!
-                capturedAt: null, // Missing timestamp
-              },
-            };
+          : mode === "plausible"
+            ? {
+                notes: "Plausible repair with matching GPS and valid chronological timestamps",
+                beforePhoto: {
+                  label: "Before repair",
+                  dataUrl: beforeUrl,
+                  lat: 19.1383,
+                  lng: 77.321,
+                  capturedAt: new Date(now - 3600 * 1000).toISOString(),
+                },
+                afterPhoto: {
+                  label: "After repair",
+                  dataUrl: afterUrl,
+                  lat: 19.1384,
+                  lng: 77.3211,
+                  capturedAt: new Date(now).toISOString(),
+                },
+              }
+            : {
+                notes: "Reused before photo & mismatched GPS location",
+                beforePhoto: {
+                  label: "Before repair",
+                  dataUrl: beforeUrl,
+                  lat: 19.1383,
+                  lng: 77.321,
+                  capturedAt: new Date(now - 3600 * 1000).toISOString(),
+                },
+                afterPhoto: {
+                  label: "Reused / mismatched after photo",
+                  dataUrl: beforeUrl, // Reused!
+                  lat: 19.25,
+                  lng: 77.45, // > 15km away!
+                  capturedAt: null, // Missing timestamp
+                },
+              };
 
       const res = await extensionsService.verifyFieldRepair(grievance._id, payload);
       setMsg(`Field Verification ${res.verification.verificationId}: ${res.verification.comparison.verdict}`);
@@ -222,64 +333,156 @@ export default function GrievanceExtensionsSection({ grievance, onRefresh }) {
               Grievance stays open until all linked tasks complete. Unchanged A → B → A transfers stop automatically.
             </p>
           </div>
-          <button
-            onClick={createBurstPipeDemoTasks}
-            disabled={busy}
-            className="px-3 py-1.5 text-xs font-semibold bg-blue-600 text-white rounded-lg hover:bg-blue-700"
-          >
-            + Add Burst Pipe Demo Tasks
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              onClick={() => setShowAddTask((v) => !v)}
+              disabled={busy}
+              className="px-3 py-1.5 text-xs font-semibold border border-slate-300 text-slate-800 rounded-lg hover:bg-slate-50"
+            >
+              {showAddTask ? "Cancel" : "+ Custom Linked Task"}
+            </button>
+            <button
+              onClick={createBurstPipeDemoTasks}
+              disabled={busy}
+              className="px-3 py-1.5 text-xs font-semibold bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+            >
+              + Add Burst Pipe Demo Tasks
+            </button>
+          </div>
         </div>
+
+        {showAddTask && (
+          <form onSubmit={createCustomTask} className="bg-slate-50 border border-slate-200 rounded-lg p-3 grid grid-cols-1 md:grid-cols-4 gap-2 text-xs">
+            <input
+              type="text"
+              placeholder="Task title (e.g. Inspect pole)"
+              value={newTaskTitle}
+              onChange={(e) => setNewTaskTitle(e.target.value)}
+              required
+              className="border border-slate-300 rounded px-2.5 py-1.5 bg-white"
+            />
+            <select
+              value={newTaskDeptId}
+              onChange={(e) => setNewTaskDeptId(e.target.value)}
+              className="border border-slate-300 rounded px-2.5 py-1.5 bg-white"
+            >
+              {DEPT_OPTIONS.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.id} — {d.name}
+                </option>
+              ))}
+            </select>
+            <select
+              value={newTaskDependsOn}
+              onChange={(e) => setNewTaskDependsOn(e.target.value)}
+              className="border border-slate-300 rounded px-2.5 py-1.5 bg-white"
+            >
+              <option value="">No prerequisite (Can start now)</option>
+              {(grievance.tasks || []).map((t) => (
+                <option key={t.taskId} value={t.taskId}>
+                  Must wait on: {t.taskId} ({t.title})
+                </option>
+              ))}
+            </select>
+            <div className="flex gap-2">
+              <input
+                type="number"
+                min={1}
+                max={30}
+                value={newTaskSlaDays}
+                onChange={(e) => setNewTaskSlaDays(e.target.value)}
+                className="w-16 border border-slate-300 rounded px-2 py-1.5 bg-white"
+                title="Deadline days"
+              />
+              <button
+                type="submit"
+                disabled={busy}
+                className="flex-1 bg-slate-900 text-white font-semibold rounded px-3 py-1.5"
+              >
+                Add Task
+              </button>
+            </div>
+          </form>
+        )}
 
         {(grievance.tasks || []).length === 0 ? (
           <p className="text-xs text-slate-500">No linked tasks created yet.</p>
         ) : (
           <div className="space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+              <div className="bg-blue-50 border border-blue-200 rounded-lg px-3 py-2 text-blue-900">
+                <strong>Can Start Now (Parallel):</strong>{" "}
+                {grievance.tasks.filter((t) => ["READY", "IN_PROGRESS"].includes(t.status)).length}
+              </div>
+              <div className="bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 text-amber-900">
+                <strong>Must Wait (Blocked):</strong>{" "}
+                {grievance.tasks.filter((t) => t.status === "BLOCKED").length}
+              </div>
+              <div className="bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 text-emerald-900">
+                <strong>Completed:</strong>{" "}
+                {grievance.tasks.filter((t) => t.status === "COMPLETED").length} / {grievance.tasks.length}
+              </div>
+            </div>
+
             {grievance.tasks.map((t) => (
               <div
                 key={t.taskId}
-                className="border border-slate-200 rounded-lg p-4 flex flex-wrap items-center justify-between gap-3"
+                className={`border rounded-lg p-4 space-y-2 ${
+                  t.loopDetected
+                    ? "border-red-300 bg-red-50/40"
+                    : t.status === "BLOCKED"
+                      ? "border-amber-300 bg-amber-50/30"
+                      : "border-slate-200"
+                }`}
               >
-                <div className="text-xs space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono font-bold">{t.taskId}</span>
-                    <span className="font-semibold text-sm text-slate-900">{t.title}</span>
-                    <span
-                      className={`px-2 py-0.5 rounded-full font-bold ${
-                        t.status === "COMPLETED"
-                          ? "bg-emerald-100 text-emerald-800"
-                          : t.status === "BLOCKED"
-                            ? "bg-amber-100 text-amber-800"
-                            : t.status === "ESCALATED"
-                              ? "bg-red-100 text-red-800"
-                              : "bg-blue-100 text-blue-800"
-                      }`}
-                    >
-                      {t.status}
-                    </span>
-                  </div>
-                  <p className="text-slate-600">
-                    Owner: <strong>{t.ownerName || t.departmentName}</strong>
-                    {t.dependsOn?.length > 0 && ` · Waiting on: ${t.dependsOn.join(", ")}`}
-                  </p>
-                  {t.loopDetected && (
-                    <p className="text-red-700 font-semibold">
-                      Loop Stopped! Assigned to: {t.escalatedTo}
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="text-xs space-y-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-mono font-bold">{t.taskId}</span>
+                      <span className="font-semibold text-sm text-slate-900">{t.title}</span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full font-bold ${
+                          t.status === "COMPLETED"
+                            ? "bg-emerald-100 text-emerald-800"
+                            : t.status === "BLOCKED"
+                              ? "bg-amber-100 text-amber-800"
+                              : t.status === "ESCALATED"
+                                ? "bg-red-100 text-red-800"
+                                : "bg-blue-100 text-blue-800"
+                        }`}
+                      >
+                        {t.status}
+                      </span>
+                      <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-medium">
+                        {t.status === "BLOCKED"
+                          ? "Must Wait"
+                          : ["READY", "IN_PROGRESS"].includes(t.status)
+                            ? "Can Start Now"
+                            : t.status}
+                      </span>
+                    </div>
+                    <p className="text-slate-600">
+                      Owner: <strong>{t.ownerName || t.departmentName}</strong>
+                      {t.deadline && ` · Deadline: ${new Date(t.deadline).toLocaleDateString()}`}
+                      {t.dependsOn?.length > 0 && ` · Waiting on: ${t.dependsOn.join(", ")}`}
                     </p>
-                  )}
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {t.status !== "COMPLETED" && (
-                    <button
-                      onClick={() => handleTaskStatus(t.taskId, "COMPLETED")}
-                      disabled={busy}
-                      className="px-3 py-1 text-xs font-semibold bg-emerald-600 text-white rounded-lg"
-                    >
-                      Complete Task
-                    </button>
-                  )}
-                  {!t.loopDetected && t.status !== "COMPLETED" && (
-                    <>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {t.status !== "COMPLETED" && (
+                      <button
+                        onClick={() => handleTaskStatus(t.taskId, "COMPLETED")}
+                        disabled={busy || t.status === "BLOCKED"}
+                        title={
+                          t.status === "BLOCKED"
+                            ? `Blocked waiting for ${t.dependsOn?.join(", ")}`
+                            : "Mark task completed"
+                        }
+                        className="px-3 py-1 text-xs font-semibold bg-emerald-600 text-white rounded-lg disabled:opacity-40"
+                      >
+                        Complete Task
+                      </button>
+                    )}
+                    {!t.loopDetected && t.status !== "COMPLETED" && (
                       <button
                         onClick={() =>
                           handleTransfer(
@@ -295,9 +498,30 @@ export default function GrievanceExtensionsSection({ grievance, onRefresh }) {
                       >
                         Transfer Unchanged (Test Loop)
                       </button>
-                    </>
-                  )}
+                    )}
+                  </div>
                 </div>
+
+                {t.loopDetected && (
+                  <div className="bg-red-100 border border-red-200 rounded p-2.5 text-xs text-red-900">
+                    <strong>Hand-off Loop Stopped!</strong> Transfers halted; Senior Officer alerted and assigned responsibility:{" "}
+                    <strong>{t.escalatedTo}</strong>
+                  </div>
+                )}
+
+                {t.transferHistory?.length > 0 && (
+                  <div className="bg-slate-50 border border-slate-200 rounded p-2.5 text-[11px] space-y-1">
+                    <p className="font-bold text-slate-700">
+                      Transfer History ({t.transferHistory.length})
+                    </p>
+                    {t.transferHistory.map((tr, idx) => (
+                      <p key={idx} className="text-slate-600">
+                        {idx + 1}. {tr.fromDepartmentName} → {tr.toDepartmentName} ·{" "}
+                        {tr.progressMade ? "Progress made" : "No progress"} ({new Date(tr.timestamp).toLocaleString()})
+                      </p>
+                    ))}
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -316,6 +540,15 @@ export default function GrievanceExtensionsSection({ grievance, onRefresh }) {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
+            {(beforeFileUrl || afterFileUrl) && (
+              <button
+                onClick={() => runVerificationPreset("uploaded")}
+                disabled={busy}
+                className="px-3 py-1.5 text-xs font-semibold bg-blue-600 text-white rounded-lg"
+              >
+                Verify Uploaded Photos
+              </button>
+            )}
             <button
               onClick={() => runVerificationPreset("plausible")}
               disabled={busy}
@@ -334,23 +567,37 @@ export default function GrievanceExtensionsSection({ grievance, onRefresh }) {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-          <div>
-            <label className="block font-semibold mb-1">Optional Before Photo</label>
+          <div className="space-y-2">
+            <label className="block font-semibold">Upload Before Photo</label>
             <input
               type="file"
               accept="image/*"
               onChange={(e) => handleFileUpload(e.target.files?.[0], setBeforeFileUrl)}
               className="block w-full text-xs"
             />
+            {beforeFileUrl && (
+              <img
+                src={beforeFileUrl}
+                alt="Before preview"
+                className="h-32 w-full object-contain rounded border border-slate-200 bg-slate-50"
+              />
+            )}
           </div>
-          <div>
-            <label className="block font-semibold mb-1">Optional After Photo</label>
+          <div className="space-y-2">
+            <label className="block font-semibold">Upload After Photo</label>
             <input
               type="file"
               accept="image/*"
               onChange={(e) => handleFileUpload(e.target.files?.[0], setAfterFileUrl)}
               className="block w-full text-xs"
             />
+            {afterFileUrl && (
+              <img
+                src={afterFileUrl}
+                alt="After preview"
+                className="h-32 w-full object-contain rounded border border-slate-200 bg-slate-50"
+              />
+            )}
           </div>
         </div>
 
@@ -375,28 +622,30 @@ export default function GrievanceExtensionsSection({ grievance, onRefresh }) {
             </div>
             <p className="text-slate-700">{v.comparison?.explanation}</p>
             {(v.beforePhoto?.dataUrl || v.afterPhoto?.dataUrl) && (
-              <div className="grid grid-cols-2 gap-3 bg-slate-50 p-2.5 rounded-lg">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 p-3 rounded-lg">
                 <div>
                   <p className="text-[11px] font-semibold text-slate-600 mb-1">
                     Before: {v.beforePhoto?.label}
+                    {v.beforePhoto?.width && ` (${v.beforePhoto.width}×${v.beforePhoto.height})`}
                   </p>
                   {v.beforePhoto?.dataUrl?.startsWith("data:image/") && (
                     <img
                       src={v.beforePhoto.dataUrl}
                       alt="Before repair"
-                      className="h-24 w-full object-contain rounded border border-slate-200 bg-white"
+                      className="h-44 w-full object-contain rounded border border-slate-200 bg-white"
                     />
                   )}
                 </div>
                 <div>
                   <p className="text-[11px] font-semibold text-slate-600 mb-1">
                     After: {v.afterPhoto?.label}
+                    {v.afterPhoto?.width && ` (${v.afterPhoto.width}×${v.afterPhoto.height})`}
                   </p>
                   {v.afterPhoto?.dataUrl?.startsWith("data:image/") && (
                     <img
                       src={v.afterPhoto.dataUrl}
                       alt="After repair"
-                      className="h-24 w-full object-contain rounded border border-slate-200 bg-white"
+                      className="h-44 w-full object-contain rounded border border-slate-200 bg-white"
                     />
                   )}
                 </div>
