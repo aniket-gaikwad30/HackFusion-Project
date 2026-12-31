@@ -386,6 +386,7 @@ test("Extension 06: Recurring hotspots separate single-incident reports from mul
       categoryId: "C003",
       location: locRecur,
       locationKey: locRecur,
+      coordinates: { lat: 19.1612, lng: 77.3058 },
       status: "RESOLVED",
       repairedAt: new Date(now - 90 * day),
       originalSubmittedAt: new Date(now - 95 * day),
@@ -397,20 +398,33 @@ test("Extension 06: Recurring hotspots separate single-incident reports from mul
       categoryId: "C003",
       location: locRecur,
       locationKey: locRecur,
+      coordinates: { lat: 19.1612, lng: 77.3058 },
+      status: "RESOLVED",
+      repairedAt: new Date(now - 45 * day),
+      originalSubmittedAt: new Date(now - 50 * day),
+    },
+    {
+      referenceNumber: "TEST-R3-" + now,
+      citizenId: TEST_CITIZEN_ID,
+      category: "Water Supply",
+      categoryId: "C003",
+      location: locRecur,
+      locationKey: locRecur,
+      coordinates: { lat: 19.1612, lng: 77.3058 },
       status: "SUBMITTED",
       originalSubmittedAt: new Date(now),
     },
   ]);
 
   const report = await analyzeRecurringHotspots();
-  assert.ok(
-    report.singleIncidentClusters.some((c) => c.location === locSingle),
-    "Expected single-incident cluster"
-  );
-  assert.ok(
-    report.recurringHotspots.some((h) => h.location === locRecur),
-    "Expected recurring hotspot"
-  );
+  const singleCluster = report.singleIncidentClusters.find((c) => c.location === locSingle);
+  assert.ok(singleCluster, "Expected single-incident cluster");
+  assert.equal(singleCluster.episodeCount, 1);
+
+  const recurHotspot = report.recurringHotspots.find((h) => h.location === locRecur);
+  assert.ok(recurHotspot, "Expected recurring hotspot with 3 distinct episodes");
+  assert.equal(recurHotspot.distinctIncidentCount, 3);
+  assert.ok(recurHotspot.possibleRootCauses.length >= 2);
 });
 
 test("Extension 07: Dispute only after resolution, accurate previousStatus & simulated clock escalation", async () => {

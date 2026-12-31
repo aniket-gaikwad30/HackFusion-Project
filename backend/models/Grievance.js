@@ -88,6 +88,10 @@ const grievanceSchema = new mongoose.Schema(
       type: String,
       index: true,
     },
+    coordinates: {
+      lat: { type: Number, default: null },
+      lng: { type: Number, default: null },
+    },
 
     sensitive: {
       type: Boolean,

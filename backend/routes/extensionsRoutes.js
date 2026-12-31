@@ -566,31 +566,152 @@ router.post("/silent-citizens/:id/remind", requireAuth, requireAdmin, async (req
   }
 });
 
-// Extension 06: Recurring hotspots & preventive inspections
-router.get("/hotspots", requireAuth, requireAdmin, async (req, res) => {
+// Extension 06: Recurring hotspots & preventive inspections (rule-based)
+router.get("/hotspots", requireAuth, requireOfficerOrAdmin, async (req, res) => {
   try {
-    const report = await analyzeRecurringHotspots();
+    const { timeWindowDays, locationToleranceMeters, minIncidents } = req.query || {};
+    const report = await analyzeRecurringHotspots({
+      timeWindowDays,
+      locationToleranceMeters,
+      minIncidents,
+    });
     return res.json(report);
   } catch (err) {
     return res.status(500).json({ message: err.message });
   }
 });
 
-router.patch("/hotspots/inspections/:id", requireAuth, requireAdmin, async (req, res) => {
+router.patch("/hotspots/inspections/:id", requireAuth, requireOfficerOrAdmin, async (req, res) => {
   try {
-    const { status, reviewNote = "" } = req.body || {};
+    const { status, reviewNote = "", scheduledFor = null } = req.body || {};
+    const allowed = ["PROPOSED", "APPROVED", "SCHEDULED", "REJECTED", "DISMISSED", "COMPLETED"];
+    if (!allowed.includes(status)) {
+      return res.status(400).json({ message: `Invalid inspection status: ${status}` });
+    }
+    const update = {
+      status,
+      reviewNote,
+      reviewedBy: req.user?.name || "Officer",
+      reviewedAt: new Date(),
+    };
+    if (scheduledFor) {
+      update.scheduledFor = new Date(scheduledFor);
+    }
     const inspection = await PreventiveInspection.findByIdAndUpdate(
       req.params.id,
-      {
-        status,
-        reviewNote,
-        reviewedBy: req.user?.name || "Officer",
-        reviewedAt: new Date(),
-      },
-      { new: true }
+      update,
+      { returnDocument: "after" }
     );
     if (!inspection) return res.status(404).json({ message: "Inspection not found" });
     return res.json(inspection);
+  } catch (err) {
+    return res.status(500).json({ message: err.message });
+  }
+});
+
+// Extension 06 Working Demo (executes actual rule-based logic on SAMPLE DATA)
+router.post("/hotspots/demo/run", requireAuth, requireOfficerOrAdmin, async (req, res) => {
+  try {
+    const { demo = "demo2" } = req.body || {};
+    const citizenId = String(req.userId);
+    const year = new Date().getFullYear();
+
+    if (demo === "demo1") {
+      // Demo 1: 3 reports of SAME leakage, same locality, close dates -> 1 incident, NO hotspot
+      const baseTime = new Date(year, 10, 10, 9, 0, 0).getTime(); // Nov 10
+      const samples = [
+        {
+          referenceNumber: "SAMPLE-HOT-D1-1",
+          description: "SAMPLE DATA: Water leakage near Shivaji Nagar Main Chowk reported by Resident A.",
+          originalSubmittedAt: new Date(baseTime),
+        },
+        {
+          referenceNumber: "SAMPLE-HOT-D1-2",
+          description: "SAMPLE DATA: Same water pipe leakage near Shivaji Nagar Main Chowk reported by Resident B.",
+          originalSubmittedAt: new Date(baseTime + 10 * 3600 * 1000),
+        },
+        {
+          referenceNumber: "SAMPLE-HOT-D1-3",
+          description: "SAMPLE DATA: Ongoing water leakage near Shivaji Nagar Main Chowk reported by Resident C.",
+          originalSubmittedAt: new Date(baseTime + 26 * 3600 * 1000),
+        },
+      ];
+      for (const s of samples) {
+        await Grievance.findOneAndUpdate(
+          { referenceNumber: s.referenceNumber },
+          {
+            $set: {
+              citizenId,
+              category: "Water Supply",
+              categoryId: "C003",
+              subcategory: "Pipeline leakage",
+              location: "Shivaji Nagar Main Chowk, Nanded",
+              locationKey: "shivaji nagar main chowk, nanded",
+              taluka: "Nanded",
+              coordinates: { lat: 19.1383, lng: 77.321 },
+              assignedDepartmentName: "Water Supply Department",
+              status: "IN_PROGRESS",
+              description: s.description,
+              originalSubmittedAt: s.originalSubmittedAt,
+              createdAt: s.originalSubmittedAt,
+            },
+          },
+          { upsert: true, returnDocument: "after" }
+        );
+      }
+    } else {
+      // Demo 2: 3 separate leakages in Sept, Oct, Dec with earlier repairs -> 3 incidents, 1 hotspot
+      const samples = [
+        {
+          referenceNumber: "SAMPLE-HOT-D2-SEP",
+          description: "SAMPLE DATA: Underground water pipeline leakage at Taroda Naka Sector 1 (September).",
+          originalSubmittedAt: new Date(year, 8, 12, 10, 0, 0), // Sept 12
+          repairedAt: new Date(year, 8, 15, 16, 0, 0),
+          status: "RESOLVED",
+        },
+        {
+          referenceNumber: "SAMPLE-HOT-D2-OCT",
+          description: "SAMPLE DATA: Second pipeline leakage at Taroda Naka Sector 1 after earlier patch (October).",
+          originalSubmittedAt: new Date(year, 9, 18, 11, 0, 0), // Oct 18
+          repairedAt: new Date(year, 9, 21, 15, 0, 0),
+          status: "RESOLVED",
+        },
+        {
+          referenceNumber: "SAMPLE-HOT-D2-DEC",
+          description: "SAMPLE DATA: Third recurring water pipeline leakage at Taroda Naka Sector 1 (December).",
+          originalSubmittedAt: new Date(year, 11, 8, 9, 30, 0), // Dec 8
+          repairedAt: null,
+          status: "SUBMITTED",
+        },
+      ];
+      for (const s of samples) {
+        await Grievance.findOneAndUpdate(
+          { referenceNumber: s.referenceNumber },
+          {
+            $set: {
+              citizenId,
+              category: "Water Supply",
+              categoryId: "C003",
+              subcategory: "Pipeline leakage",
+              location: "Taroda Naka Sector 1, Nanded",
+              locationKey: "taroda naka sector 1, nanded",
+              taluka: "Nanded",
+              coordinates: { lat: 19.1612, lng: 77.3058 },
+              assignedDepartmentName: "Water Supply Department",
+              status: s.status,
+              repairedAt: s.repairedAt,
+              description: s.description,
+              originalSubmittedAt: s.originalSubmittedAt,
+              createdAt: s.originalSubmittedAt,
+            },
+          },
+          { upsert: true, returnDocument: "after" }
+        );
+      }
+    }
+
+    const report = await analyzeRecurringHotspots(req.query || {});
+    return res.json({ demo, report });
   } catch (err) {
     return res.status(500).json({ message: err.message });
   }

@@ -136,14 +136,28 @@ export const extensionsService = {
       )
     ).data,
 
-  getHotspots: async () =>
-    (await API.get("/extensions/hotspots", { headers: getHeaders() })).data,
+  getHotspots: async (params = {}) =>
+    (
+      await API.get("/extensions/hotspots", {
+        params,
+        headers: getHeaders(),
+      })
+    ).data,
 
-  reviewInspection: async (id, status, reviewNote = "") =>
+  reviewInspection: async (id, status, reviewNote = "", scheduledFor = null) =>
     (
       await API.patch(
         `/extensions/hotspots/inspections/${id}`,
-        { status, reviewNote },
+        { status, reviewNote, scheduledFor },
+        { headers: getHeaders() }
+      )
+    ).data,
+
+  runHotspotDemo: async (demo) =>
+    (
+      await API.post(
+        "/extensions/hotspots/demo/run",
+        { demo },
         { headers: getHeaders() }
       )
     ).data,

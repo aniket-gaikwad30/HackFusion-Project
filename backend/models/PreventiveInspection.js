@@ -7,6 +7,11 @@ const preventiveInspectionSchema = new mongoose.Schema(
       required: true,
       unique: true,
     },
+    hotspotId: {
+      type: String,
+      default: "",
+      index: true,
+    },
     category: {
       type: String,
       required: true,
@@ -15,6 +20,10 @@ const preventiveInspectionSchema = new mongoose.Schema(
       type: String,
       default: "",
     },
+    departmentName: {
+      type: String,
+      default: "District Coordination Cell",
+    },
     location: {
       type: String,
       required: true,
@@ -22,6 +31,14 @@ const preventiveInspectionSchema = new mongoose.Schema(
     taluka: {
       type: String,
       default: "Nanded",
+    },
+    coordinates: {
+      lat: { type: Number, default: null },
+      lng: { type: Number, default: null },
+    },
+    distinctIncidentCount: {
+      type: Number,
+      default: 0,
     },
     citedCaseIds: {
       type: [String],
@@ -35,6 +52,10 @@ const preventiveInspectionSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
+    possibleRootCauses: {
+      type: [String],
+      default: [],
+    },
     uncertaintyNote: {
       type: String,
       required: true,
@@ -45,8 +66,12 @@ const preventiveInspectionSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ["PROPOSED", "APPROVED", "DISMISSED", "COMPLETED"],
+      enum: ["PROPOSED", "APPROVED", "SCHEDULED", "REJECTED", "DISMISSED", "COMPLETED"],
       default: "PROPOSED",
+    },
+    scheduledFor: {
+      type: Date,
+      default: null,
     },
     reviewedBy: {
       type: String,
