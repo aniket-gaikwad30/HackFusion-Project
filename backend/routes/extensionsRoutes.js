@@ -252,10 +252,23 @@ router.post("/grievances/submit-idempotent", requireAuth, async (req, res) => {
           changedByRole: "CITIZEN",
           note: isDraft
             ? "Unfinished report saved as draft."
-            : `Submitted under ${routing.policyVersion} (${routing.assignedDepartmentName}, ${routing.slaDays}d SLA).${scan.hasAdversarialInput ? " Adversarial instructions were ignored & logged." : ""}`,
+            : `Submitted under ${routing.policyVersion} (${routing.assignedDepartmentName}${routing.assignedOfficerName ? ` — Assigned to ${routing.assignedOfficerName}` : ""}, ${routing.slaDays}d SLA).${scan.hasAdversarialInput ? " Adversarial instructions were ignored & logged." : ""}`,
           timestamp: now,
         },
       ],
+      officerHistory:
+        !isDraft && routing.assignedOfficer
+          ? [
+              {
+                level: 1,
+                ownerRole: "DUTY_OFFICER",
+                officerId: routing.assignedOfficer,
+                officerName: routing.assignedOfficerName || "Duty Officer",
+                reason: "Initial complaint assignment",
+                assignedAt: now,
+              },
+            ]
+          : [],
     });
 
     return res.status(201).json({ deduplicated: false, grievance: created });

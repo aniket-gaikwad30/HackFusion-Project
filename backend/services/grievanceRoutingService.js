@@ -139,13 +139,35 @@ export async function assignDepartmentAndOfficer(departmentCode, departmentName)
   }
 
   // Find active officers belonging to this department
-  const officers = await User.find({
+  let officers = await User.find({
     role: "OFFICER",
     isActive: true,
     department: dept._id,
   })
     .select("_id name email")
     .lean();
+
+  // If this department has no active officer yet, fall back to an active officer in another dept (preferring D020)
+  if (!officers.length) {
+    const coordDept = await Department.findOne({ code: "D020", isActive: true }).lean();
+    if (coordDept) {
+      officers = await User.find({
+        role: "OFFICER",
+        isActive: true,
+        department: coordDept._id,
+      })
+        .select("_id name email")
+        .lean();
+    }
+    if (!officers.length) {
+      officers = await User.find({
+        role: "OFFICER",
+        isActive: true,
+      })
+        .select("_id name email")
+        .lean();
+    }
+  }
 
   if (!officers.length) {
     return {

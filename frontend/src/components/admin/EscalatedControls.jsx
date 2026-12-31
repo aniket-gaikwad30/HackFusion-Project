@@ -128,13 +128,7 @@ export default function EscalatedControls({ grievances = [], onRefresh }) {
           >
             Check SLA Deadlines Now
           </button>
-          <button
-            type="button"
-            onClick={() => setDemoOpen((v) => !v)}
-            className="px-3 py-1.5 text-xs font-semibold bg-blue-600 text-white rounded-lg hover:bg-blue-700"
-          >
-            {demoOpen ? "Hide Simulated Clock Demo" : "DEMO CHECK: Simulated Clock"}
-          </button>
+          
         </div>
       </div>
 

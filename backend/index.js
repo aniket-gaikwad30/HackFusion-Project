@@ -27,7 +27,7 @@ import {
   getActivePolicyState,
   resolveEffectiveRule,
 } from "./services/policyEngine.js";
-import { computeGrievanceRouting } from "./services/grievanceRoutingService.js";
+import { computeGrievanceRouting, assignDepartmentAndOfficer } from "./services/grievanceRoutingService.js";
 import { scanForAdversarialInputs } from "./services/securityGuard.js";
 import { getSimulatedNow, startSlaScheduler } from "./services/slaClockService.js";
 import { planMultiDepartmentTasks } from "./services/taskOrchestrator.js";
@@ -1052,15 +1052,45 @@ app.post(
           (grievance.slaDays || 5) * 24 * 60 * 60 * 1000
       );
 
+      // Ensure a particular officer is always assigned upon complaint submission
+      let assignedOfficerName = "";
+      if (!grievance.assignedOfficer) {
+        const assignment = await assignDepartmentAndOfficer(
+          grievance.assignedDepartmentCode || "D020",
+          grievance.assignedDepartmentName || "District Grievance Coordination Cell"
+        );
+        if (assignment.assignedDepartment && !grievance.assignedDepartment) {
+          grievance.assignedDepartment = assignment.assignedDepartment;
+        }
+        if (assignment.assignedOfficer) {
+          grievance.assignedOfficer = assignment.assignedOfficer;
+          assignedOfficerName = assignment.assignedOfficerName;
+        }
+      } else {
+        const existingOff = await User.findById(grievance.assignedOfficer)
+          .select("name")
+          .lean();
+        assignedOfficerName = existingOff?.name || "";
+      }
+
+      if (grievance.assignedOfficer && !(grievance.officerHistory || []).length) {
+        grievance.officerHistory.push({
+          level: 1,
+          ownerRole: "DUTY_OFFICER",
+          officerId: grievance.assignedOfficer,
+          officerName: assignedOfficerName || "Duty Officer",
+          reason: "Initial complaint assignment",
+          assignedAt: now,
+        });
+      }
+
       grievance.statusHistory.push({
         previousStatus: "DRAFT",
         newStatus: nextStatus,
         changedBy: req.userId,
         changedByName: citizen?.name || "Citizen",
         changedByRole: citizen?.role || "CITIZEN",
-        note: grievance.needsHumanReview
-          ? "Grievance submitted and flagged for human review"
-          : "Grievance submitted by citizen",
+        note: `${grievance.needsHumanReview ? "Grievance submitted and flagged for human review" : "Grievance submitted by citizen"}${assignedOfficerName ? ` — Assigned to ${assignedOfficerName}.` : "."}`,
         timestamp: now,
       });
 

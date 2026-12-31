@@ -39,30 +39,60 @@ async function resolveEscalationAssignee(grievance, nextLevel) {
 
   let staff = null;
 
+  const excludeId = grievance.assignedOfficer ? { _id: { $ne: grievance.assignedOfficer } } : {};
+
   if (nextLevel === 2) {
-    // Supervisor: prefer an active OFFICER in the same department (ideally different from current officer)
+    // Supervisor: prefer a DIFFERENT active OFFICER in the same department
     if (grievance.assignedDepartment) {
       staff = await User.findOne({
         role: "OFFICER",
         department: grievance.assignedDepartment,
         isActive: { $ne: false },
-        ...(grievance.assignedOfficer
-          ? { _id: { $ne: grievance.assignedOfficer } }
-          : {}),
+        ...excludeId,
       })
         .select("_id name role")
         .lean();
-
-      if (!staff) {
-        staff = await User.findOne({
-          role: "OFFICER",
-          department: grievance.assignedDepartment,
-          isActive: { $ne: false },
-        })
-          .select("_id name role")
-          .lean();
-      }
     }
+    // Otherwise pick a different active ADMIN (Supervisor role)
+    if (!staff) {
+      staff = await User.findOne({
+        role: "ADMIN",
+        isActive: { $ne: false },
+        ...excludeId,
+      })
+        .select("_id name role")
+        .lean();
+    }
+    // Otherwise pick any other active OFFICER so deadline expiry always moves to another officer
+    if (!staff) {
+      staff = await User.findOne({
+        role: "OFFICER",
+        isActive: { $ne: false },
+        ...excludeId,
+      })
+        .select("_id name role")
+        .lean();
+    }
+    // Final fallback only if literally one active officer exists in the entire system
+    if (!staff && grievance.assignedDepartment) {
+      staff = await User.findOne({
+        role: "OFFICER",
+        department: grievance.assignedDepartment,
+        isActive: { $ne: false },
+      })
+        .select("_id name role")
+        .lean();
+    }
+  } else if (nextLevel === 3) {
+    // Senior Officer: prefer a DIFFERENT active ADMIN
+    staff = await User.findOne({
+      role: "ADMIN",
+      isActive: { $ne: false },
+      ...excludeId,
+    })
+      .select("_id name role")
+      .lean();
+
     if (!staff) {
       staff = await User.findOne({
         role: "ADMIN",
@@ -71,14 +101,6 @@ async function resolveEscalationAssignee(grievance, nextLevel) {
         .select("_id name role")
         .lean();
     }
-  } else if (nextLevel === 3) {
-    // Senior Officer: active ADMIN
-    staff = await User.findOne({
-      role: "ADMIN",
-      isActive: { $ne: false },
-    })
-      .select("_id name role")
-      .lean();
   }
 
   if (!staff) {
@@ -395,6 +417,67 @@ export async function evaluateSlaAndSilentCitizens(filter = {}) {
           dueAt: updatedDoc.dueAt,
         });
       }
+    }
+
+    // 3. Check overdue linked tasks: if a task deadline passed, reassign to another officer
+    const openTasks = (g.tasks || []).filter(
+      (t) => t.status !== "COMPLETED" && t.deadline && now.getTime() > new Date(t.deadline).getTime()
+    );
+    for (const task of openTasks) {
+      const taskTriggerKey = `TASK_MISSED_${task.taskId}_${new Date(task.deadline).toISOString()}`;
+      if ((g.escalation?.processedTriggers || []).includes(taskTriggerKey)) continue;
+
+      const otherOfficer = await User.findOne({
+        role: { $in: ["OFFICER", "ADMIN"] },
+        isActive: { $ne: false },
+        name: { $ne: task.ownerName },
+      })
+        .select("_id name role")
+        .lean();
+
+      if (!otherOfficer) continue;
+
+      const prevOwner = task.ownerName || task.departmentName;
+      const newOwnerName = `${otherOfficer.name} (${otherOfficer.role === "ADMIN" ? "Senior Officer" : "Reassigned Officer"})`;
+      const newDeadline = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+
+      await Grievance.findOneAndUpdate(
+        {
+          _id: g._id,
+          "escalation.processedTriggers": { $ne: taskTriggerKey },
+          "tasks.taskId": task.taskId,
+        },
+        {
+          $push: {
+            "escalation.processedTriggers": taskTriggerKey,
+            "tasks.$.transferHistory": {
+              fromDepartmentId: task.departmentId,
+              fromDepartmentName: `${task.departmentName} (${prevOwner})`,
+              toDepartmentId: task.departmentId,
+              toDepartmentName: `${task.departmentName} (${newOwnerName})`,
+              transferredBy: "SLA Task Monitor",
+              note: "Task deadline expired; automatically reassigned to another officer.",
+              progressMade: false,
+              timestamp: now,
+            },
+            statusHistory: {
+              previousStatus: g.status,
+              newStatus: g.status,
+              changedBy: null,
+              changedByName: "SLA Task Monitor",
+              changedByRole: "SYSTEM",
+              note: `Task ${task.taskId} (${task.title}) deadline expired. Reassigned from ${prevOwner} to ${newOwnerName}. New deadline: ${newDeadline.toISOString()}.`,
+              timestamp: now,
+            },
+          },
+          $set: {
+            "tasks.$.ownerName": newOwnerName,
+            "tasks.$.deadline": newDeadline,
+            "tasks.$.status": "ESCALATED",
+          },
+        },
+        { returnDocument: "after" }
+      );
     }
   }
 

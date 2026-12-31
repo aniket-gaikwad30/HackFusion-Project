@@ -631,4 +631,41 @@ test("Routing: Assigns active officer by department & distinguishes LOW, MEDIUM,
     aiUrgency: "LOW", // Even if AI underestimated, critical policy enforces URGENT
   });
   assert.equal(urgentRoute.priority, "URGENT");
+  // Even without a D005-specific officer, fallback ensures a particular active officer is assigned
+  assert.ok(urgentRoute.assignedOfficer);
+
+  // 5. When a linked task's deadline expires, it is automatically reassigned to another officer
+  await resetSimulatedClock();
+  const overdueTaskCase = await Grievance.create({
+    referenceNumber: "TEST-TASK-REASSIGN-" + Date.now(),
+    citizenId: TEST_CITIZEN_ID,
+    category: "Water Supply",
+    categoryId: "C003",
+    description: "Overdue task reassignment test",
+    location: "Nanded",
+    locationKey: "nanded",
+    assignedDepartment: waterDept._id,
+    assignedOfficer: waterOfficer._id,
+    status: "IN_PROGRESS",
+    dueAt: new Date(Date.now() + 10 * 24 * 60 * 60 * 1000),
+    tasks: [
+      {
+        taskId: "T-EXP-1",
+        title: "Repair pipe",
+        departmentId: "D002",
+        departmentName: "Water Supply Department",
+        ownerName: "Water Officer B",
+        status: "IN_PROGRESS",
+        deadline: new Date(Date.now() - 2 * 60 * 60 * 1000),
+        dependsOn: [],
+      },
+    ],
+  });
+
+  await evaluateSlaAndSilentCitizens();
+  const afterTaskEval = await Grievance.findById(overdueTaskCase._id);
+  const reassignedTask = afterTaskEval.tasks.find((t) => t.taskId === "T-EXP-1");
+  assert.equal(reassignedTask.status, "ESCALATED");
+  assert.notEqual(reassignedTask.ownerName, "Water Officer B");
+  assert.ok(reassignedTask.transferHistory.length >= 1);
 });
