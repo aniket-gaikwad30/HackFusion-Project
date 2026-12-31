@@ -4,7 +4,12 @@ const notificationSchema = new mongoose.Schema(
   {
     type: {
       type: String,
-      enum: ["NEW_GRIEVANCE"],
+      enum: [
+        "NEW_GRIEVANCE",
+        "SLA_ESCALATION",
+        "DISPUTE_REOPENED",
+        "HUMAN_INTERVENTION",
+      ],
       default: "NEW_GRIEVANCE",
       required: true,
     },

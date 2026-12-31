@@ -458,6 +458,38 @@ test("Extension 06: Recurring hotspots separate single-incident reports from mul
 test("Extension 07: Dispute only after resolution, accurate previousStatus & simulated clock escalation", async () => {
   await resetSimulatedClock();
 
+  // Ensure an eligible Admin/Senior Officer exists in test DB for L2->L3 escalation
+  await User.findOneAndUpdate(
+    { email: "senior.admin@test.gov" },
+    {
+      $setOnInsert: {
+        name: "Senior Collector",
+        email: "senior.admin@test.gov",
+        password: "hashedpassword123",
+        role: "ADMIN",
+        isActive: true,
+      },
+    },
+    { upsert: true, returnDocument: "after" }
+  );
+
+  // Normal resolved grievance without dispute stays RESOLVED
+  const normalResolved = await Grievance.create({
+    referenceNumber: "TEST-EXT07-NORMAL-" + Date.now(),
+    citizenId: TEST_CITIZEN_ID,
+    category: "Roads and Infrastructure",
+    categoryId: "C001",
+    description: "Normal resolution without dispute",
+    location: "Nanded",
+    locationKey: "nanded",
+    status: "RESOLVED",
+    dueAt: new Date(Date.now() - 48 * 60 * 60 * 1000),
+  });
+  await evaluateSlaAndSilentCitizens();
+  const normalCheck = await Grievance.findById(normalResolved._id);
+  assert.equal(normalCheck.status, "RESOLVED");
+  assert.equal(normalCheck.escalation.isEscalated, false);
+
   const openCase = await Grievance.create({
     referenceNumber: "TEST-EXT07-OPEN-" + Date.now(),
     citizenId: TEST_CITIZEN_ID,

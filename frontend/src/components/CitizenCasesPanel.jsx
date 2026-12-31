@@ -34,6 +34,8 @@ export default function CitizenCasesPanel() {
 
   const [missingAnswers, setMissingAnswers] = useState({});
   const [disputeReasons, setDisputeReasons] = useState({});
+  const [disputeEvidence, setDisputeEvidence] = useState({});
+  const [expandedTimelines, setExpandedTimelines] = useState({});
   const [publicTrace, setPublicTrace] = useState(null);
 
   // Load all citizen data
@@ -335,13 +337,16 @@ export default function CitizenCasesPanel() {
     const reason =
       disputeReasons[grievanceId]?.trim() ||
       "Problem still persists after repair";
+    const evidenceNote = String(disputeEvidence[grievanceId] || "").trim();
+    const supportingEvidence = evidenceNote ? [evidenceNote] : [];
 
     setLoading(true);
 
     try {
       const updated = await extensionsService.disputeGrievance(
         grievanceId,
-        reason
+        reason,
+        supportingEvidence
       );
 
       setFeedback({
@@ -682,6 +687,28 @@ export default function CitizenCasesPanel() {
                         </span>
                       )}
 
+                      {g.escalation?.needsHumanIntervention && (
+                        <span className="text-xs px-2.5 py-0.5 rounded-full bg-rose-600 text-white font-semibold">
+                          Human Intervention Required
+                        </span>
+                      )}
+
+                      {g.dueAt && !["RESOLVED", "CLOSED", "REJECTED"].includes(g.status) && (
+                        <span
+                          className={`text-xs px-2.5 py-0.5 rounded-full font-semibold ${
+                            policy?.simulatedNow &&
+                            new Date(policy.simulatedNow).getTime() > new Date(g.dueAt).getTime()
+                              ? "bg-rose-100 text-rose-800"
+                              : "bg-emerald-50 text-emerald-700"
+                          }`}
+                        >
+                          {policy?.simulatedNow &&
+                          new Date(policy.simulatedNow).getTime() > new Date(g.dueAt).getTime()
+                            ? "SLA Overdue"
+                            : "SLA On Track"}
+                        </span>
+                      )}
+
                       {g.securityAuditLogs?.length > 0 && (
                         <span className="text-xs px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-800 font-semibold">
                           {g.securityAuditLogs.length} Injection(s) Blocked
@@ -813,29 +840,99 @@ export default function CitizenCasesPanel() {
 
                 {/* Dispute Resolution */}
                 {["RESOLVED", "CLOSED"].includes(g.status) && (
-                  <div className="bg-slate-50 border border-slate-200 p-3 rounded-lg flex flex-wrap items-center gap-2">
-                    <input
-                      type="text"
-                      placeholder="Reason for disputing resolution..."
-                      value={disputeReasons[g._id] || ""}
-                      onChange={(e) =>
-                        setDisputeReasons((prev) => ({
-                          ...prev,
-                          [g._id]: e.target.value,
-                        }))
-                      }
-                      className="flex-1 min-w-[200px] border border-slate-300 rounded px-3 py-1.5 text-xs bg-white"
-                    />
-
-                    <button
-                      onClick={() => handleDispute(g._id)}
-                      disabled={loading}
-                      className="px-3 py-1.5 text-xs font-semibold bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50"
-                    >
-                      Dispute Resolution & Reopen
-                    </button>
+                  <div className="bg-slate-50 border border-slate-200 p-3 rounded-lg space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="text"
+                        placeholder="Reason for disputing resolution..."
+                        value={disputeReasons[g._id] || ""}
+                        onChange={(e) =>
+                          setDisputeReasons((prev) => ({
+                            ...prev,
+                            [g._id]: e.target.value,
+                          }))
+                        }
+                        className="flex-1 min-w-[200px] border border-slate-300 rounded px-3 py-1.5 text-xs bg-white"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Optional supporting evidence / photo note..."
+                        value={disputeEvidence[g._id] || ""}
+                        onChange={(e) =>
+                          setDisputeEvidence((prev) => ({
+                            ...prev,
+                            [g._id]: e.target.value,
+                          }))
+                        }
+                        className="flex-1 min-w-[180px] border border-slate-300 rounded px-3 py-1.5 text-xs bg-white"
+                      />
+                      <button
+                        onClick={() => handleDispute(g._id)}
+                        disabled={loading}
+                        className="px-3 py-1.5 text-xs font-semibold bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50"
+                      >
+                        Dispute Resolution & Reopen
+                      </button>
+                    </div>
                   </div>
                 )}
+
+                {/* Complete Audit Timeline under Same Grievance ID */}
+                <div className="pt-1">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setExpandedTimelines((prev) => ({
+                        ...prev,
+                        [g._id]: !prev[g._id],
+                      }))
+                    }
+                    className="text-xs font-semibold text-blue-700 hover:underline"
+                  >
+                    {expandedTimelines[g._id]
+                      ? "Hide Full Timeline & SLA History"
+                      : `View Full Timeline (${g.statusHistory?.length || 0} events)`}
+                  </button>
+
+                  {expandedTimelines[g._id] && (
+                    <div className="mt-2 bg-slate-50 border border-slate-200 rounded-lg p-3 text-xs space-y-2">
+                      {g.deadlineHistory?.length > 0 && (
+                        <div>
+                          <p className="font-bold text-slate-700">Previous Deadlines:</p>
+                          {g.deadlineHistory.map((d, idx) => (
+                            <p key={idx} className="text-slate-600">
+                              • L{d.level} ({d.ownerRole}): Due {new Date(d.deadline).toLocaleString()} — {d.reason}
+                            </p>
+                          ))}
+                        </div>
+                      )}
+                      {g.officerHistory?.length > 0 && (
+                        <div>
+                          <p className="font-bold text-slate-700">Officer Assignment History:</p>
+                          {g.officerHistory.map((o, idx) => (
+                            <p key={idx} className="text-slate-600">
+                              • L{o.level} ({o.ownerRole}): {o.officerName} ({o.reason})
+                            </p>
+                          ))}
+                        </div>
+                      )}
+                      <div className="space-y-1">
+                        <p className="font-bold text-slate-700">Chronological Events:</p>
+                        {(g.statusHistory || []).map((ev, idx) => (
+                          <div key={idx} className="border-l-2 border-blue-500 pl-2">
+                            <p className="font-semibold text-slate-800">
+                              {ev.previousStatus} → {ev.newStatus} ({ev.changedByName})
+                            </p>
+                            <p className="text-slate-600">{ev.note}</p>
+                            <p className="text-[10px] text-slate-400">
+                              {new Date(ev.timestamp).toLocaleString()}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
             ))}
           </div>

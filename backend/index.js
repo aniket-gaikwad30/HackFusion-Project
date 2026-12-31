@@ -29,7 +29,7 @@ import {
 } from "./services/policyEngine.js";
 import { computeGrievanceRouting } from "./services/grievanceRoutingService.js";
 import { scanForAdversarialInputs } from "./services/securityGuard.js";
-import { getSimulatedNow } from "./services/slaClockService.js";
+import { getSimulatedNow, startSlaScheduler } from "./services/slaClockService.js";
 import { planMultiDepartmentTasks } from "./services/taskOrchestrator.js";
 
 import {
@@ -1146,7 +1146,7 @@ app.get(
       })
 
         .select(
-          "referenceNumber category categoryId subcategory description location taluka status priority policyVersion assignedDepartmentName assignedOfficer aiMetadata slaDays dueAt originalSubmittedAt customFields missingFields tasks escalation disputeHistory statusHistory securityAuditLogs citizenEngagement identityProtected createdAt"
+          "referenceNumber category categoryId subcategory description location taluka status priority policyVersion assignedDepartmentName assignedOfficer aiMetadata slaDays dueAt originalSubmittedAt customFields missingFields tasks escalation deadlineHistory officerHistory disputeHistory statusHistory securityAuditLogs citizenEngagement identityProtected createdAt"
         )
         .populate("assignedOfficer", "name email")
 
@@ -1282,6 +1282,7 @@ async function startServer() {
         console.log(
           `Server running on port ${PORT}`
         );
+        startSlaScheduler();
 
       }
     );

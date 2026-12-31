@@ -320,6 +320,43 @@ export default function GrievanceExtensionsSection({ grievance, onRefresh }) {
             ))}
           </div>
         )}
+
+        {(grievance.officerHistory?.length > 0 ||
+          grievance.deadlineHistory?.length > 0 ||
+          grievance.disputeHistory?.length > 0) && (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs pt-2">
+            <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-1">
+              <p className="font-bold text-slate-700">
+                Officer History ({grievance.officerHistory?.length || 0})
+              </p>
+              {(grievance.officerHistory || []).map((o, idx) => (
+                <p key={idx} className="text-slate-600">
+                  • L{o.level} ({o.ownerRole}): {o.officerName}
+                </p>
+              ))}
+            </div>
+            <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-1">
+              <p className="font-bold text-slate-700">
+                Previous Deadlines ({grievance.deadlineHistory?.length || 0})
+              </p>
+              {(grievance.deadlineHistory || []).map((d, idx) => (
+                <p key={idx} className="text-slate-600">
+                  • L{d.level}: {new Date(d.deadline).toLocaleDateString()} — {d.reason}
+                </p>
+              ))}
+            </div>
+            <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-1">
+              <p className="font-bold text-slate-700">
+                Citizen Disputes ({grievance.disputeHistory?.length || 0})
+              </p>
+              {(grievance.disputeHistory || []).map((dp, idx) => (
+                <p key={idx} className="text-slate-600">
+                  • {dp.reason} ({new Date(dp.disputedAt).toLocaleDateString()})
+                </p>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Extension 03: Linked Tasks & Hand-off Loops */}

@@ -37,17 +37,62 @@ async function resolveEscalationAssignee(grievance, nextLevel) {
   const roleLabel = ROLE_LABEL_BY_LEVEL[nextLevel] || "Senior Officer";
   const deptName = grievance.assignedDepartmentName || "District Coordination";
 
-  // Try to find an active staff member in MongoDB to notify/assign
-  const staff = await User.findOne({
-    role: nextLevel === 3 ? "ADMIN" : { $in: ["ADMIN", "OFFICER"] },
-    isActive: { $ne: false },
-  })
-    .select("_id name role")
-    .lean();
+  let staff = null;
+
+  if (nextLevel === 2) {
+    // Supervisor: prefer an active OFFICER in the same department (ideally different from current officer)
+    if (grievance.assignedDepartment) {
+      staff = await User.findOne({
+        role: "OFFICER",
+        department: grievance.assignedDepartment,
+        isActive: { $ne: false },
+        ...(grievance.assignedOfficer
+          ? { _id: { $ne: grievance.assignedOfficer } }
+          : {}),
+      })
+        .select("_id name role")
+        .lean();
+
+      if (!staff) {
+        staff = await User.findOne({
+          role: "OFFICER",
+          department: grievance.assignedDepartment,
+          isActive: { $ne: false },
+        })
+          .select("_id name role")
+          .lean();
+      }
+    }
+    if (!staff) {
+      staff = await User.findOne({
+        role: "ADMIN",
+        isActive: { $ne: false },
+      })
+        .select("_id name role")
+        .lean();
+    }
+  } else if (nextLevel === 3) {
+    // Senior Officer: active ADMIN
+    staff = await User.findOne({
+      role: "ADMIN",
+      isActive: { $ne: false },
+    })
+      .select("_id name role")
+      .lean();
+  }
+
+  if (!staff) {
+    return {
+      eligible: false,
+      officerId: null,
+      officerName: `No eligible ${roleLabel} (${deptName})`,
+    };
+  }
 
   return {
-    officerId: staff?._id || grievance.assignedOfficer || null,
-    officerName: staff ? `${staff.name} (${roleLabel})` : `${deptName} - ${roleLabel}`,
+    eligible: true,
+    officerId: staff._id,
+    officerName: `${staff.name} (${roleLabel})`,
   };
 }
 
@@ -145,19 +190,6 @@ export async function evaluateSlaAndSilentCitizens(filter = {}) {
         continue; // Idempotent: already processed this exact deadline trigger
       }
 
-      g.escalation.processedTriggers.push(triggerKey);
-
-      // Record missed deadline in deadlineHistory (never overwrite)
-      g.deadlineHistory.push({
-        level: currentLevel,
-        ownerRole: ROLE_BY_LEVEL[currentLevel],
-        departmentName: g.assignedDepartmentName || "Department",
-        deadline: g.dueAt,
-        reason: `SLA deadline missed at Level ${currentLevel} (${ROLE_LABEL_BY_LEVEL[currentLevel]})`,
-        setAt: g.originalSubmittedAt || g.createdAt,
-        missedAt: now,
-      });
-
       const prevStatus = g.status;
 
       if (currentLevel < 3) {
@@ -171,37 +203,111 @@ export async function evaluateSlaAndSilentCitizens(filter = {}) {
         const nextDue = new Date(now.getTime() + escHours * 60 * 60 * 1000);
         const assignee = await resolveEscalationAssignee(g, nextLevel);
 
-        g.officerHistory.push({
-          level: nextLevel,
-          ownerRole: ROLE_BY_LEVEL[nextLevel],
-          officerId: assignee.officerId,
-          officerName: assignee.officerName,
-          reason: `Missed Level ${currentLevel} (${ROLE_LABEL_BY_LEVEL[currentLevel]}) deadline`,
-          assignedAt: now,
-        });
+        if (!assignee.eligible) {
+          // No eligible officer exists -> flag for administrative intervention instead of assigning incorrectly
+          const atomicFlagged = await Grievance.findOneAndUpdate(
+            {
+              _id: g._id,
+              "escalation.processedTriggers": { $ne: triggerKey },
+            },
+            {
+              $push: {
+                "escalation.processedTriggers": triggerKey,
+                deadlineHistory: {
+                  level: currentLevel,
+                  ownerRole: ROLE_BY_LEVEL[currentLevel],
+                  departmentName: g.assignedDepartmentName || "Department",
+                  deadline: g.dueAt,
+                  reason: `SLA deadline missed at Level ${currentLevel}; no eligible Level ${nextLevel} officer found`,
+                  setAt: g.originalSubmittedAt || g.createdAt,
+                  missedAt: now,
+                },
+                statusHistory: {
+                  previousStatus: prevStatus,
+                  newStatus: "HUMAN_REVIEW",
+                  changedBy: null,
+                  changedByName: "SLA Escalation Engine",
+                  changedByRole: "SYSTEM",
+                  note: `Missed Level ${currentLevel} deadline, and no eligible ${ROLE_LABEL_BY_LEVEL[nextLevel]} exists. Flagged for administrative intervention.`,
+                  timestamp: now,
+                },
+              },
+              $set: {
+                "escalation.isEscalated": true,
+                "escalation.needsHumanIntervention": true,
+                "escalation.reason": `No eligible ${ROLE_LABEL_BY_LEVEL[nextLevel]} available for escalation`,
+                needsHumanReview: true,
+                status: "HUMAN_REVIEW",
+              },
+            },
+            { returnDocument: "after" }
+          );
+          if (atomicFlagged) {
+            escalatedCases.push({
+              referenceNumber: atomicFlagged.referenceNumber,
+              level: atomicFlagged.escalation.level,
+              ownerRole: atomicFlagged.escalation.ownerRole,
+              needsHumanIntervention: true,
+              dueAt: atomicFlagged.dueAt,
+            });
+          }
+          continue;
+        }
 
-        g.assignedOfficer = assignee.officerId;
-        g.escalation.isEscalated = true;
-        g.escalation.level = nextLevel;
-        g.escalation.ownerRole = ROLE_BY_LEVEL[nextLevel];
-        g.escalation.escalatedAt = now;
-        g.escalation.reason = `Missed ${ROLE_LABEL_BY_LEVEL[currentLevel]} deadline; escalated to Level ${nextLevel} (${ROLE_LABEL_BY_LEVEL[nextLevel]}).`;
-        g.dueAt = nextDue;
-        g.status = "ESCALATED";
+        const updatedDoc = await Grievance.findOneAndUpdate(
+          {
+            _id: g._id,
+            "escalation.processedTriggers": { $ne: triggerKey },
+          },
+          {
+            $push: {
+              "escalation.processedTriggers": triggerKey,
+              deadlineHistory: {
+                level: currentLevel,
+                ownerRole: ROLE_BY_LEVEL[currentLevel],
+                departmentName: g.assignedDepartmentName || "Department",
+                deadline: g.dueAt,
+                reason: `SLA deadline missed at Level ${currentLevel} (${ROLE_LABEL_BY_LEVEL[currentLevel]})`,
+                setAt: g.originalSubmittedAt || g.createdAt,
+                missedAt: now,
+              },
+              officerHistory: {
+                level: nextLevel,
+                ownerRole: ROLE_BY_LEVEL[nextLevel],
+                officerId: assignee.officerId,
+                officerName: assignee.officerName,
+                reason: `Missed Level ${currentLevel} (${ROLE_LABEL_BY_LEVEL[currentLevel]}) deadline`,
+                assignedAt: now,
+              },
+              statusHistory: {
+                previousStatus: prevStatus,
+                newStatus: "ESCALATED",
+                changedBy: null,
+                changedByName: "SLA Escalation Engine",
+                changedByRole: "SYSTEM",
+                note: `Missed Level ${currentLevel} (${ROLE_LABEL_BY_LEVEL[currentLevel]}) deadline. Escalated to Level ${nextLevel} (${ROLE_LABEL_BY_LEVEL[nextLevel]}: ${assignee.officerName}). Next deadline: ${nextDue.toISOString()}.`,
+                timestamp: now,
+              },
+            },
+            $set: {
+              assignedOfficer: assignee.officerId,
+              "escalation.isEscalated": true,
+              "escalation.level": nextLevel,
+              "escalation.ownerRole": ROLE_BY_LEVEL[nextLevel],
+              "escalation.escalatedAt": now,
+              "escalation.reason": `Missed ${ROLE_LABEL_BY_LEVEL[currentLevel]} deadline; escalated to Level ${nextLevel} (${ROLE_LABEL_BY_LEVEL[nextLevel]}).`,
+              dueAt: nextDue,
+              status: "ESCALATED",
+            },
+          },
+          { returnDocument: "after" }
+        );
 
-        g.statusHistory.push({
-          previousStatus: prevStatus,
-          newStatus: "ESCALATED",
-          changedBy: null,
-          changedByName: "SLA Escalation Engine",
-          changedByRole: "SYSTEM",
-          note: `Missed Level ${currentLevel} (${ROLE_LABEL_BY_LEVEL[currentLevel]}) deadline. Escalated to Level ${nextLevel} (${ROLE_LABEL_BY_LEVEL[nextLevel]}: ${assignee.officerName}). Next deadline: ${nextDue.toISOString()}.`,
-          timestamp: now,
-        });
+        if (!updatedDoc) continue; // Another concurrent worker already processed this trigger
 
         try {
           await Notification.create({
-            type: "NEW_GRIEVANCE",
+            type: "SLA_ESCALATION",
             title: `SLA Escalation (Level ${nextLevel} - ${ROLE_LABEL_BY_LEVEL[nextLevel]}): ${g.referenceNumber}`,
             message: `Assigned to ${assignee.officerName} due to missed Level ${currentLevel} SLA deadline. Next deadline: ${nextDue.toISOString().slice(0, 16)}.`,
             grievanceId: g._id,
@@ -214,28 +320,60 @@ export async function evaluateSlaAndSilentCitizens(filter = {}) {
         } catch {
           // non-blocking
         }
+
+        escalatedCases.push({
+          referenceNumber: updatedDoc.referenceNumber,
+          level: updatedDoc.escalation.level,
+          ownerRole: updatedDoc.escalation.ownerRole,
+          needsHumanIntervention: updatedDoc.escalation.needsHumanIntervention,
+          dueAt: updatedDoc.dueAt,
+        });
       } else {
         // Level 3 (Senior Officer) missed deadline -> flag for HUMAN INTERVENTION (do NOT create Level 4)
-        g.escalation.isEscalated = true;
-        g.escalation.level = 3;
-        g.escalation.ownerRole = "SENIOR_OFFICER";
-        g.escalation.needsHumanIntervention = true;
-        g.needsHumanReview = true;
-        g.status = "HUMAN_REVIEW";
+        const updatedDoc = await Grievance.findOneAndUpdate(
+          {
+            _id: g._id,
+            "escalation.processedTriggers": { $ne: triggerKey },
+          },
+          {
+            $push: {
+              "escalation.processedTriggers": triggerKey,
+              deadlineHistory: {
+                level: currentLevel,
+                ownerRole: ROLE_BY_LEVEL[currentLevel],
+                departmentName: g.assignedDepartmentName || "Department",
+                deadline: g.dueAt,
+                reason: `SLA deadline missed at Level ${currentLevel} (${ROLE_LABEL_BY_LEVEL[currentLevel]})`,
+                setAt: g.originalSubmittedAt || g.createdAt,
+                missedAt: now,
+              },
+              statusHistory: {
+                previousStatus: prevStatus,
+                newStatus: "HUMAN_REVIEW",
+                changedBy: null,
+                changedByName: "SLA Escalation Engine",
+                changedByRole: "SYSTEM",
+                note: "Level 3 (Senior Officer) missed final SLA deadline. Case flagged for MANDATORY HUMAN INTERVENTION (no Level 4).",
+                timestamp: now,
+              },
+            },
+            $set: {
+              "escalation.isEscalated": true,
+              "escalation.level": 3,
+              "escalation.ownerRole": "SENIOR_OFFICER",
+              "escalation.needsHumanIntervention": true,
+              needsHumanReview: true,
+              status: "HUMAN_REVIEW",
+            },
+          },
+          { returnDocument: "after" }
+        );
 
-        g.statusHistory.push({
-          previousStatus: prevStatus,
-          newStatus: "HUMAN_REVIEW",
-          changedBy: null,
-          changedByName: "SLA Escalation Engine",
-          changedByRole: "SYSTEM",
-          note: "Level 3 (Senior Officer) missed final SLA deadline. Case flagged for MANDATORY HUMAN INTERVENTION (no Level 4).",
-          timestamp: now,
-        });
+        if (!updatedDoc) continue;
 
         try {
           await Notification.create({
-            type: "NEW_GRIEVANCE",
+            type: "HUMAN_INTERVENTION",
             title: `HUMAN INTERVENTION REQUIRED: ${g.referenceNumber}`,
             message: `Senior Officer missed final SLA deadline for ${g.referenceNumber}. Manual administrator decision required.`,
             grievanceId: g._id,
@@ -248,16 +386,15 @@ export async function evaluateSlaAndSilentCitizens(filter = {}) {
         } catch {
           // non-blocking
         }
-      }
 
-      await g.save();
-      escalatedCases.push({
-        referenceNumber: g.referenceNumber,
-        level: g.escalation.level,
-        ownerRole: g.escalation.ownerRole,
-        needsHumanIntervention: g.escalation.needsHumanIntervention,
-        dueAt: g.dueAt,
-      });
+        escalatedCases.push({
+          referenceNumber: updatedDoc.referenceNumber,
+          level: updatedDoc.escalation.level,
+          ownerRole: updatedDoc.escalation.ownerRole,
+          needsHumanIntervention: updatedDoc.escalation.needsHumanIntervention,
+          dueAt: updatedDoc.dueAt,
+        });
+      }
     }
   }
 
@@ -310,81 +447,111 @@ export async function disputeGrievanceResolution(
   const nextDue = new Date(now.getTime() + escHours * 60 * 60 * 1000);
   const assignee = await resolveEscalationAssignee(grievance, nextLevel);
 
-  // Preserve previous deadline in history
-  if (grievance.dueAt) {
-    grievance.deadlineHistory.push({
-      level: currentLevel,
-      ownerRole: ROLE_BY_LEVEL[currentLevel],
-      departmentName: grievance.assignedDepartmentName || "Department",
-      deadline: grievance.dueAt,
-      reason: `Closed/Resolved prior to citizen dispute`,
-      setAt: grievance.originalSubmittedAt || grievance.createdAt,
-      missedAt: null,
-    });
-  }
-
   const evidenceList = Array.isArray(supportingEvidence)
     ? supportingEvidence.filter(Boolean).map(String)
     : supportingEvidence
       ? [String(supportingEvidence)]
       : [];
 
-  grievance.disputeHistory.push({
-    disputedBy: String(citizenId),
-    reason: reason || "Citizen disputed resolution",
-    supportingEvidence: evidenceList,
-    disputedAt: now,
-    reopenedFromStatus: prevStatus,
-  });
+  const updateOps = {
+    $push: {
+      "escalation.processedTriggers": triggerKey,
+      disputeHistory: {
+        disputedBy: String(citizenId),
+        reason: reason || "Citizen disputed resolution",
+        supportingEvidence: evidenceList,
+        disputedAt: now,
+        reopenedFromStatus: prevStatus,
+      },
+      ...(grievance.dueAt
+        ? {
+            deadlineHistory: {
+              level: currentLevel,
+              ownerRole: ROLE_BY_LEVEL[currentLevel],
+              departmentName: grievance.assignedDepartmentName || "Department",
+              deadline: grievance.dueAt,
+              reason: "Closed/Resolved prior to citizen dispute",
+              setAt: grievance.originalSubmittedAt || grievance.createdAt,
+              missedAt: null,
+            },
+          }
+        : {}),
+      ...(assignee.eligible
+        ? {
+            officerHistory: {
+              level: nextLevel,
+              ownerRole: ROLE_BY_LEVEL[nextLevel],
+              officerId: assignee.officerId,
+              officerName: assignee.officerName,
+              reason: `Citizen disputed resolution: ${reason || "Unsatisfactory fix"}`,
+              assignedAt: now,
+            },
+          }
+        : {}),
+      statusHistory: {
+        previousStatus: prevStatus,
+        newStatus: assignee.eligible ? "ESCALATED" : "HUMAN_REVIEW",
+        changedBy: null,
+        changedByName: "Citizen Dispute",
+        changedByRole: "CITIZEN",
+        note: assignee.eligible
+          ? `Citizen disputed resolution (${reason || "Unsatisfactory fix"}). Reopened same case ${grievance.referenceNumber} and escalated to Level ${nextLevel} (${ROLE_LABEL_BY_LEVEL[nextLevel]}: ${assignee.officerName}). Next deadline: ${nextDue.toISOString()}. Original submission age preserved.`
+          : `Citizen disputed resolution (${reason || "Unsatisfactory fix"}). No eligible ${ROLE_LABEL_BY_LEVEL[nextLevel]} found; flagged for administrative intervention.`,
+        timestamp: now,
+      },
+    },
+    $set: {
+      assignedOfficer: assignee.eligible ? assignee.officerId : grievance.assignedOfficer,
+      status: assignee.eligible ? "ESCALATED" : "HUMAN_REVIEW",
+      dueAt: nextDue,
+      "escalation.isEscalated": true,
+      "escalation.level": assignee.eligible ? nextLevel : currentLevel,
+      "escalation.ownerRole": assignee.eligible
+        ? ROLE_BY_LEVEL[nextLevel]
+        : ROLE_BY_LEVEL[currentLevel],
+      "escalation.escalatedAt": now,
+      "escalation.needsHumanIntervention": !assignee.eligible,
+      needsHumanReview: !assignee.eligible,
+      "escalation.reason": `Citizen dispute: ${reason || "Resolution disputed"}`,
+    },
+  };
 
-  grievance.officerHistory.push({
-    level: nextLevel,
-    ownerRole: ROLE_BY_LEVEL[nextLevel],
-    officerId: assignee.officerId,
-    officerName: assignee.officerName,
-    reason: `Citizen disputed resolution: ${reason || "Unsatisfactory fix"}`,
-    assignedAt: now,
-  });
+  const updated = await Grievance.findOneAndUpdate(
+    {
+      _id: grievance._id,
+      citizenId: String(citizenId),
+      status: { $in: ["RESOLVED", "CLOSED"] },
+      "escalation.processedTriggers": { $ne: triggerKey },
+    },
+    updateOps,
+    { returnDocument: "after" }
+  );
 
-  grievance.assignedOfficer = assignee.officerId;
-  grievance.status = "ESCALATED";
-  grievance.dueAt = nextDue;
-  grievance.escalation.isEscalated = true;
-  grievance.escalation.level = nextLevel;
-  grievance.escalation.ownerRole = ROLE_BY_LEVEL[nextLevel];
-  grievance.escalation.escalatedAt = now;
-  grievance.escalation.needsHumanIntervention = false;
-  grievance.escalation.reason = `Citizen dispute: ${reason || "Resolution disputed"}`;
-  grievance.escalation.processedTriggers.push(triggerKey);
-
-  grievance.statusHistory.push({
-    previousStatus: prevStatus,
-    newStatus: "ESCALATED",
-    changedBy: null,
-    changedByName: "Citizen Dispute",
-    changedByRole: "CITIZEN",
-    note: `Citizen disputed resolution (${reason || "Unsatisfactory fix"}). Reopened same case ${grievance.referenceNumber} and escalated to Level ${nextLevel} (${ROLE_LABEL_BY_LEVEL[nextLevel]}: ${assignee.officerName}). Next deadline: ${nextDue.toISOString()}. Original submission age preserved.`,
-    timestamp: now,
-  });
-
-  await grievance.save();
+  if (!updated) {
+    return Grievance.findById(grievance._id);
+  }
 
   try {
     await Notification.create({
-      type: "NEW_GRIEVANCE",
-      title: `Disputed & Reopened (Level ${nextLevel} - ${ROLE_LABEL_BY_LEVEL[nextLevel]}): ${grievance.referenceNumber}`,
-      message: `Citizen disputed resolution. Reopened same grievance and assigned to ${assignee.officerName}. Next deadline: ${nextDue.toISOString().slice(0, 16)}.`,
+      type: assignee.eligible ? "DISPUTE_REOPENED" : "HUMAN_INTERVENTION",
+      title: assignee.eligible
+        ? `Disputed & Reopened (Level ${nextLevel} - ${ROLE_LABEL_BY_LEVEL[nextLevel]}): ${grievance.referenceNumber}`
+        : `Disputed — Admin Intervention Required: ${grievance.referenceNumber}`,
+      message: assignee.eligible
+        ? `Citizen disputed resolution. Reopened same grievance and assigned to ${assignee.officerName}. Next deadline: ${nextDue.toISOString().slice(0, 16)}.`
+        : `Citizen disputed resolution, and no eligible ${ROLE_LABEL_BY_LEVEL[nextLevel]} was available. Manual admin assignment required.`,
       grievanceId: grievance._id,
       referenceNumber: grievance.referenceNumber,
       category: grievance.category || "OTHER",
       location: grievance.location || "",
+      needsHumanReview: !assignee.eligible,
       targetRoles: ["ADMIN", "OFFICER"],
     });
   } catch {
     // non-blocking
   }
 
-  return grievance;
+  return updated;
 }
 
 /**
@@ -436,4 +603,39 @@ export async function recordHumanInterventionDecision(
 
   await grievance.save();
   return grievance;
+}
+
+let slaSchedulerTimer = null;
+let slaSchedulerRunning = false;
+
+/**
+ * Start backend scheduled SLA monitoring (idempotent across overlapping ticks & restarts).
+ */
+export function startSlaScheduler(intervalMs = Number(process.env.SLA_POLL_INTERVAL_MS || 60000)) {
+  if (slaSchedulerTimer) return slaSchedulerTimer;
+
+  const runTick = async () => {
+    if (slaSchedulerRunning) return;
+    slaSchedulerRunning = true;
+    try {
+      const result = await evaluateSlaAndSilentCitizens({ isDemo: { $ne: true } });
+      if (result.escalatedCases.length > 0 || result.silentReminders.length > 0) {
+        console.log(
+          `[SLA Scheduler] Escalated: ${result.escalatedCases.length}, Reminders: ${result.silentReminders.length}`
+        );
+      }
+    } catch (err) {
+      console.error("[SLA Scheduler] Tick failed:", err.message);
+    } finally {
+      slaSchedulerRunning = false;
+    }
+  };
+
+  // Run once shortly after startup, then periodically
+  setTimeout(runTick, 5000);
+  slaSchedulerTimer = setInterval(runTick, Math.max(10000, intervalMs));
+  if (typeof slaSchedulerTimer.unref === "function") {
+    slaSchedulerTimer.unref();
+  }
+  return slaSchedulerTimer;
 }
