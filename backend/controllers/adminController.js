@@ -363,7 +363,7 @@ export const listGrievances = async (req, res) => {
     const pageNum = Math.max(1, parseInt(page, 10) || 1);
     const limitNum = Math.min(50, Math.max(1, parseInt(limit, 10) || 10));
 
-    const filter = { status: { $ne: "DRAFT" } };
+    const filter = { status: { $ne: "DRAFT" }, isDemo: { $ne: true } };
 
     if (category && VALID_CATEGORIES.includes(category.toUpperCase())) {
       filter.category = category.toUpperCase();

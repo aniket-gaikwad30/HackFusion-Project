@@ -459,11 +459,30 @@ const grievanceSchema = new mongoose.Schema(
         {
           disputedBy: String,
           reason: String,
+          supportingEvidence: { type: [String], default: [] },
           disputedAt: { type: Date, default: Date.now },
           reopenedFromStatus: String,
         },
       ],
       default: [],
+    },
+    officerHistory: {
+      type: [
+        {
+          level: Number,
+          ownerRole: String,
+          officerId: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+          officerName: { type: String, default: "" },
+          reason: { type: String, default: "" },
+          assignedAt: { type: Date, default: Date.now },
+        },
+      ],
+      default: [],
+    },
+    isDemo: {
+      type: Boolean,
+      default: false,
+      index: true,
     },
 
     internalNotes: {

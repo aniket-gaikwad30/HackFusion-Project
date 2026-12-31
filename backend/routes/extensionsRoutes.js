@@ -33,6 +33,7 @@ import {
   resetSimulatedClock,
   evaluateSlaAndSilentCitizens,
   disputeGrievanceResolution,
+  recordHumanInterventionDecision,
 } from "../services/slaClockService.js";
 import { seedSyntheticDemoScenarios } from "../services/demoSeeder.js";
 
@@ -326,7 +327,8 @@ router.post("/grievances/:id/dispute", requireAuth, async (req, res) => {
     const grievance = await disputeGrievanceResolution(
       req.params.id,
       req.userId,
-      req.body?.reason
+      req.body?.reason,
+      req.body?.supportingEvidence
     );
     return res.json(grievance);
   } catch (err) {
@@ -753,8 +755,164 @@ router.post("/clock/reset", requireAuth, requireAdmin, async (req, res) => {
 
 router.post("/sla/evaluate", requireAuth, requireAdmin, async (req, res) => {
   try {
-    const evaluation = await evaluateSlaAndSilentCitizens();
+    const evaluation = await evaluateSlaAndSilentCitizens({ isDemo: { $ne: true } });
     return res.json(evaluation);
+  } catch (err) {
+    return res.status(500).json({ message: err.message });
+  }
+});
+
+// Extension 07: Admin manual decision for Human Intervention cases
+router.post("/escalations/:id/human-decision", requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const updated = await recordHumanInterventionDecision(req.params.id, {
+      decision: req.body?.decision || "KEEP_OPEN",
+      note: req.body?.note,
+      adminUser: req.user,
+      nextDeadlineHours: req.body?.nextDeadlineHours || 24,
+    });
+    return res.json(updated);
+  } catch (err) {
+    return res.status(400).json({ message: err.message });
+  }
+});
+
+// Extension 07 Isolated Demo Mode (separate from real grievances via isDemo: true)
+router.get("/escalations/demo", requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const demoCase = await Grievance.findOne({
+      referenceNumber: "DEMO-ESC-CLOCK",
+      isDemo: true,
+    })
+      .populate("assignedOfficer", "name email")
+      .lean();
+    const simulatedNow = await getSimulatedNow();
+    return res.json({ demoCase, simulatedNow });
+  } catch (err) {
+    return res.status(500).json({ message: err.message });
+  }
+});
+
+router.post("/escalations/demo/start", requireAuth, requireAdmin, async (req, res) => {
+  try {
+    await resetSimulatedClock();
+    const now = await getSimulatedNow();
+    const dayMs = 24 * 60 * 60 * 1000;
+    const submittedAt = new Date(now.getTime() - 3 * dayMs);
+    const initialDue = new Date(now.getTime() + 2 * dayMs);
+
+    await Grievance.deleteOne({ referenceNumber: "DEMO-ESC-CLOCK" });
+    const demoCase = await Grievance.create({
+      referenceNumber: "DEMO-ESC-CLOCK",
+      citizenId: String(req.userId),
+      isDemo: true,
+      category: "Roads and Infrastructure",
+      categoryId: "C001",
+      subcategory: "Potholes / damaged roads",
+      description: "[DEMO] Deep pothole repair at Degloor Naka, Nanded initially marked resolved by Duty Officer.",
+      complaint: "[DEMO] Deep pothole repair at Degloor Naka, Nanded",
+      location: "Degloor Naka, Nanded",
+      locationKey: "degloor naka, nanded",
+      taluka: "Nanded",
+      assignedDepartmentCode: "D001",
+      assignedDepartmentName: "Public Works Department",
+      slaDays: 5,
+      originalSubmittedAt: submittedAt,
+      dueAt: initialDue,
+      status: "RESOLVED",
+      priority: "HIGH",
+      repairedAt: new Date(now.getTime() - 4 * 3600 * 1000),
+      resolution: {
+        summary: "[DEMO] Duty Officer applied temporary cold-mix patch and marked resolved.",
+        resolvedAt: new Date(now.getTime() - 4 * 3600 * 1000),
+      },
+      escalation: {
+        isEscalated: false,
+        level: 1,
+        ownerRole: "DUTY_OFFICER",
+        needsHumanIntervention: false,
+        processedTriggers: [],
+      },
+      officerHistory: [
+        {
+          level: 1,
+          ownerRole: "DUTY_OFFICER",
+          officerName: "Public Works Department - Duty Officer (Demo)",
+          reason: "Initial submission assignment",
+          assignedAt: submittedAt,
+        },
+      ],
+      statusHistory: [
+        {
+          previousStatus: "DRAFT",
+          newStatus: "SUBMITTED",
+          changedByName: "Demo Citizen",
+          changedByRole: "CITIZEN",
+          note: "Original complaint submitted.",
+          timestamp: submittedAt,
+        },
+        {
+          previousStatus: "IN_PROGRESS",
+          newStatus: "RESOLVED",
+          changedByName: "Duty Officer (Level 1)",
+          changedByRole: "OFFICER",
+          note: "Duty Officer marked grievance resolved.",
+          timestamp: new Date(now.getTime() - 4 * 3600 * 1000),
+        },
+      ],
+    });
+
+    return res.json({ demoCase, simulatedNow: now });
+  } catch (err) {
+    return res.status(500).json({ message: err.message });
+  }
+});
+
+router.post("/escalations/demo/dispute", requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const existing = await Grievance.findOne({
+      referenceNumber: "DEMO-ESC-CLOCK",
+      isDemo: true,
+    });
+    if (!existing) {
+      return res.status(404).json({ message: "Start the demo first." });
+    }
+    const updated = await disputeGrievanceResolution(
+      existing._id,
+      existing.citizenId,
+      req.body?.reason || "Patch washed away after rain; pothole still hazardous.",
+      ["citizen-dispute-photo-evidence.jpg"]
+    );
+    const simulatedNow = await getSimulatedNow();
+    return res.json({ demoCase: updated, simulatedNow });
+  } catch (err) {
+    return res.status(400).json({ message: err.message });
+  }
+});
+
+router.post("/escalations/demo/advance", requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const { hours = 26, days = 0 } = req.body || {};
+    const simulatedNow = await advanceSimulatedClock({ hours, days });
+    const evaluation = await evaluateSlaAndSilentCitizens({
+      referenceNumber: "DEMO-ESC-CLOCK",
+      isDemo: true,
+    });
+    const demoCase = await Grievance.findOne({
+      referenceNumber: "DEMO-ESC-CLOCK",
+      isDemo: true,
+    }).lean();
+    return res.json({ simulatedNow, evaluation, demoCase });
+  } catch (err) {
+    return res.status(500).json({ message: err.message });
+  }
+});
+
+router.post("/escalations/demo/reset", requireAuth, requireAdmin, async (req, res) => {
+  try {
+    await Grievance.deleteOne({ referenceNumber: "DEMO-ESC-CLOCK", isDemo: true });
+    const simulatedNow = await resetSimulatedClock();
+    return res.json({ demoCase: null, simulatedNow });
   } catch (err) {
     return res.status(500).json({ message: err.message });
   }

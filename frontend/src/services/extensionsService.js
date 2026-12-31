@@ -33,11 +33,59 @@ export const extensionsService = {
       )
     ).data,
 
-  disputeGrievance: async (id, reason) =>
+  disputeGrievance: async (id, reason, supportingEvidence = []) =>
     (
       await API.post(
         `/extensions/grievances/${id}/dispute`,
+        { reason, supportingEvidence },
+        { headers: getHeaders() }
+      )
+    ).data,
+
+  recordHumanDecision: async (id, payload) =>
+    (
+      await API.post(
+        `/extensions/escalations/${id}/human-decision`,
+        payload,
+        { headers: getHeaders() }
+      )
+    ).data,
+
+  getEscalationDemo: async () =>
+    (await API.get("/extensions/escalations/demo", { headers: getHeaders() })).data,
+
+  startEscalationDemo: async () =>
+    (
+      await API.post(
+        "/extensions/escalations/demo/start",
+        {},
+        { headers: getHeaders() }
+      )
+    ).data,
+
+  disputeEscalationDemo: async (reason) =>
+    (
+      await API.post(
+        "/extensions/escalations/demo/dispute",
         { reason },
+        { headers: getHeaders() }
+      )
+    ).data,
+
+  advanceEscalationDemo: async (payload) =>
+    (
+      await API.post(
+        "/extensions/escalations/demo/advance",
+        payload,
+        { headers: getHeaders() }
+      )
+    ).data,
+
+  resetEscalationDemo: async () =>
+    (
+      await API.post(
+        "/extensions/escalations/demo/reset",
+        {},
         { headers: getHeaders() }
       )
     ).data,

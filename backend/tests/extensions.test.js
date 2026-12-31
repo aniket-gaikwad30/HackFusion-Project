@@ -36,6 +36,7 @@ import {
   resetSimulatedClock,
   evaluateSlaAndSilentCitizens,
   disputeGrievanceResolution,
+  recordHumanInterventionDecision,
 } from "../services/slaClockService.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -459,21 +460,49 @@ test("Extension 07: Dispute only after resolution, accurate previousStatus & sim
     dueAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
   });
 
-  const disputed = await disputeGrievanceResolution(g._id, TEST_CITIZEN_ID, "Still broken");
+  const disputed = await disputeGrievanceResolution(
+    g._id,
+    TEST_CITIZEN_ID,
+    "Still broken",
+    ["photo-evidence.jpg"]
+  );
   assert.equal(disputed.referenceNumber, g.referenceNumber);
-  assert.equal(disputed.escalation.level, 1);
+  assert.equal(disputed.escalation.level, 2);
   assert.equal(disputed.escalation.ownerRole, "SUPERVISOR");
+  assert.equal(disputed.disputeHistory[0].supportingEvidence[0], "photo-evidence.jpg");
 
-  await advanceSimulatedClock({ days: 3 });
+  // Miss Supervisor (Level 2) deadline -> escalate to Senior Officer (Level 3)
+  await advanceSimulatedClock({ days: 2 });
   await evaluateSlaAndSilentCitizens();
 
-  const updated = await Grievance.findById(g._id);
-  assert.equal(updated.escalation.level, 2);
-  assert.equal(updated.escalation.ownerRole, "SENIOR_OFFICER");
+  const atSenior = await Grievance.findById(g._id);
+  assert.equal(atSenior.escalation.level, 3);
+  assert.equal(atSenior.escalation.ownerRole, "SENIOR_OFFICER");
 
-  // Verify previousStatus was captured accurately (not "ESCALATED" -> "ESCALATED" on L0/other, or check statusHistory exists)
-  const lastEsc = updated.statusHistory[updated.statusHistory.length - 1];
-  assert.equal(lastEsc.newStatus, "ESCALATED");
+  // Re-running evaluateSlaAndSilentCitizens at the same clock time must be idempotent (no duplicate escalation)
+  const repeatCheck = await evaluateSlaAndSilentCitizens();
+  assert.equal(
+    repeatCheck.escalatedCases.some((c) => c.referenceNumber === g.referenceNumber),
+    false
+  );
+
+  // Miss Senior Officer (Level 3) deadline -> flag for HUMAN INTERVENTION (no Level 4)
+  await advanceSimulatedClock({ days: 2 });
+  await evaluateSlaAndSilentCitizens();
+
+  const atHuman = await Grievance.findById(g._id);
+  assert.equal(atHuman.escalation.level, 3);
+  assert.equal(atHuman.escalation.needsHumanIntervention, true);
+  assert.equal(atHuman.status, "HUMAN_REVIEW");
+
+  // Record manual administrator decision
+  const decided = await recordHumanInterventionDecision(g._id, {
+    decision: "KEEP_OPEN",
+    note: "Reviewed by District Collector; contractor penalized and 24h deadline set.",
+    nextDeadlineHours: 24,
+  });
+  assert.equal(decided.escalation.needsHumanIntervention, false);
+  assert.equal(decided.status, "ESCALATED");
 });
 
 test("Routing: Assigns active officer by department & distinguishes LOW, MEDIUM, HIGH, URGENT urgency", async () => {

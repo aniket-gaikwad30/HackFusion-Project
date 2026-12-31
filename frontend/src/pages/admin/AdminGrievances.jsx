@@ -10,6 +10,7 @@ import {
   EmptyState,
 } from "../../components/admin/AdminUI";
 import { formatDate } from "../../components/admin/formatters";
+import EscalatedControls from "../../components/admin/EscalatedControls";
 
 const VIEW_META = {
   all: {
@@ -174,6 +175,11 @@ const AdminGrievances = ({ statusGroup = "all" }) => {
           Refresh
         </button>
       </div>
+
+      {/* Escalated Grievances SLA, Human Intervention & Demo Controls */}
+      {statusGroup === "escalated" && (
+        <EscalatedControls grievances={grievances} onRefresh={fetchGrievances} />
+      )}
 
       {/* Search & Filter Bar */}
       <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs space-y-4">
@@ -411,7 +417,7 @@ const AdminGrievances = ({ statusGroup = "all" }) => {
                         <div className="font-mono text-xs font-semibold text-slate-900">
                           {g.referenceNumber}
                         </div>
-                        <div className="flex items-center gap-1 mt-1">
+                        <div className="flex items-center gap-1 mt-1 flex-wrap">
                           {g.sensitive && (
                             <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-100 text-rose-700">
                               SENSITIVE
@@ -420,6 +426,16 @@ const AdminGrievances = ({ statusGroup = "all" }) => {
                           {g.needsHumanReview && !["RESOLVED", "REJECTED"].includes(g.status) && (
                             <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
                               REVIEW
+                            </span>
+                          )}
+                          {g.escalation?.level > 0 && (
+                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-100 text-blue-800">
+                              L{g.escalation.level} {g.escalation.ownerRole}
+                            </span>
+                          )}
+                          {g.escalation?.needsHumanIntervention && (
+                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-600 text-white">
+                              HUMAN INTERVENTION
                             </span>
                           )}
                         </div>

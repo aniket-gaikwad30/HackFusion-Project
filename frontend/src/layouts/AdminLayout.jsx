@@ -15,7 +15,7 @@ const NAV_ITEMS = [
   { label: "Departments", to: "/admin/departments", icon: Icons.building },
   { label: "Analytics", to: "/admin/analytics", icon: Icons.barChart },
   { label: "Recurring Hotspots", to: "/admin/hotspots", icon: Icons.alertTriangle },
-  { label: "Policy & Extensions", to: "/admin/extensions", icon: Icons.shield },
+  
 ];
 
 const PAGE_TITLES = {
