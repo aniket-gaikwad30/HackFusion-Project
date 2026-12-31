@@ -599,6 +599,9 @@ router.patch("/hotspots/inspections/:id", requireAuth, requireOfficerOrAdmin, as
     if (scheduledFor) {
       update.scheduledFor = new Date(scheduledFor);
     }
+    if (status === "COMPLETED") {
+      update.completedAt = new Date();
+    }
     const inspection = await PreventiveInspection.findByIdAndUpdate(
       req.params.id,
       update,

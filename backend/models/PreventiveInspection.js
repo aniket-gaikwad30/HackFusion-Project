@@ -73,6 +73,23 @@ const preventiveInspectionSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    completedAt: {
+      type: Date,
+      default: null,
+    },
+    priority: {
+      type: String,
+      enum: ["LOW", "MEDIUM", "HIGH"],
+      default: "MEDIUM",
+    },
+    priorityScore: {
+      type: Number,
+      default: 0,
+    },
+    priorityReasons: {
+      type: [String],
+      default: [],
+    },
     reviewedBy: {
       type: String,
       default: null,

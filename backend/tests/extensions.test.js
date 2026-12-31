@@ -389,6 +389,7 @@ test("Extension 06: Recurring hotspots separate single-incident reports from mul
       locationKey: locRecur,
       coordinates: { lat: 19.1612, lng: 77.3058 },
       status: "RESOLVED",
+      priority: "HIGH",
       repairedAt: new Date(now - 90 * day),
       originalSubmittedAt: new Date(now - 95 * day),
     },
@@ -401,8 +402,9 @@ test("Extension 06: Recurring hotspots separate single-incident reports from mul
       locationKey: locRecur,
       coordinates: { lat: 19.1612, lng: 77.3058 },
       status: "RESOLVED",
-      repairedAt: new Date(now - 45 * day),
-      originalSubmittedAt: new Date(now - 50 * day),
+      priority: "HIGH",
+      repairedAt: new Date(now - 18 * day),
+      originalSubmittedAt: new Date(now - 20 * day),
     },
     {
       referenceNumber: "TEST-R3-" + now,
@@ -413,7 +415,21 @@ test("Extension 06: Recurring hotspots separate single-incident reports from mul
       locationKey: locRecur,
       coordinates: { lat: 19.1612, lng: 77.3058 },
       status: "SUBMITTED",
+      priority: "URGENT",
       originalSubmittedAt: new Date(now),
+    },
+    // Co-located road damage 6 days after water leak -> cross-category correlation
+    {
+      referenceNumber: "TEST-COR-ROAD-" + now,
+      citizenId: TEST_CITIZEN_ID,
+      category: "Roads and Infrastructure",
+      categoryId: "C001",
+      location: locRecur,
+      locationKey: locRecur,
+      coordinates: { lat: 19.1613, lng: 77.3059 },
+      status: "SUBMITTED",
+      priority: "HIGH",
+      originalSubmittedAt: new Date(now - 14 * day),
     },
   ]);
 
@@ -426,6 +442,17 @@ test("Extension 06: Recurring hotspots separate single-incident reports from mul
   assert.ok(recurHotspot, "Expected recurring hotspot with 3 distinct episodes");
   assert.equal(recurHotspot.distinctIncidentCount, 3);
   assert.ok(recurHotspot.possibleRootCauses.length >= 2);
+  assert.equal(recurHotspot.intervalStats.isShorteningIntervals, true);
+  assert.equal(recurHotspot.priority, "HIGH");
+  assert.ok(recurHotspot.priorityReasons.length >= 3);
+  assert.ok(recurHotspot.repairRecords.some((r) => r.outcome === "SHORT_TERM_HOLD"));
+  assert.ok(report.repairEffectivenessSummary.totalRepairedIncidents >= 2);
+  assert.ok(
+    report.crossCategoryCorrelations.some((c) => c.location === locRecur),
+    "Expected cross-category correlation between Water Supply and Roads"
+  );
+  assert.ok(report.historicalTrends.length >= 1);
+  assert.ok(report.inspectionPerformance.total >= 1);
 });
 
 test("Extension 07: Dispute only after resolution, accurate previousStatus & simulated clock escalation", async () => {

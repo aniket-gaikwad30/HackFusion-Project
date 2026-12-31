@@ -234,6 +234,11 @@ export default function AdminHotspots() {
   }, [data, search, categoryFilter, locationFilter]);
 
   const summary = data?.summary || {};
+  const repairEff = data?.repairEffectivenessSummary || {};
+  const inspPerf = data?.inspectionPerformance || {};
+  const trends = data?.historicalTrends || [];
+  const correlations = data?.crossCategoryCorrelations || [];
+  const maxTrendInc = Math.max(1, ...trends.map((t) => t.incidents || 0));
 
   return (
     <div className="space-y-6">
@@ -269,27 +274,108 @@ export default function AdminHotspots() {
       )}
 
       {/* Analytics Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
         <div className="bg-white rounded-xl border border-slate-200 p-4">
           <p className="text-xs text-slate-500 font-medium">Total Recurring Hotspots</p>
           <p className="text-2xl font-bold text-rose-600 mt-1">{summary.totalHotspots ?? 0}</p>
+          <p className="text-[11px] text-slate-500 mt-0.5">
+            {summary.highPriorityHotspots ?? 0} High Priority
+          </p>
         </div>
         <div className="bg-white rounded-xl border border-slate-200 p-4">
           <p className="text-xs text-slate-500 font-medium">Distinct Incidents</p>
           <p className="text-2xl font-bold text-blue-600 mt-1">
             {summary.totalDistinctIncidents ?? 0}
           </p>
-        </div>
-        <div className="bg-white rounded-xl border border-slate-200 p-4">
-          <p className="text-xs text-slate-500 font-medium">Pending Preventive Inspections</p>
-          <p className="text-2xl font-bold text-amber-600 mt-1">
-            {summary.pendingInspectionsCount ?? 0}
+          <p className="text-[11px] text-slate-500 mt-0.5">
+            {summary.singleIncidentClustersCount ?? 0} multi-report cluster(s)
           </p>
         </div>
         <div className="bg-white rounded-xl border border-slate-200 p-4">
-          <p className="text-xs text-slate-500 font-medium">Single-Incident Clusters</p>
-          <p className="text-2xl font-bold text-slate-800 mt-1">
-            {summary.singleIncidentClustersCount ?? 0}
+          <p className="text-xs text-slate-500 font-medium">Repair Sustained Rate</p>
+          <p className="text-2xl font-bold text-emerald-600 mt-1">
+            {repairEff.sustainedRatePercent !== null && repairEff.sustainedRatePercent !== undefined
+              ? `${repairEff.sustainedRatePercent}%`
+              : "N/A"}
+          </p>
+          <p className="text-[11px] text-slate-500 mt-0.5">
+            {repairEff.recurredAfterRepair ?? 0} recurred after repair
+          </p>
+        </div>
+        <div className="bg-white rounded-xl border border-slate-200 p-4">
+          <p className="text-xs text-slate-500 font-medium">Pending Inspections</p>
+          <p className="text-2xl font-bold text-amber-600 mt-1">
+            {summary.pendingInspectionsCount ?? 0}
+          </p>
+          <p className="text-[11px] text-rose-600 mt-0.5">
+            {inspPerf.overdueCount ?? 0} overdue · {inspPerf.completed ?? 0} completed
+          </p>
+        </div>
+        <div className="bg-white rounded-xl border border-slate-200 p-4">
+          <p className="text-xs text-slate-500 font-medium">Cross-Category Links</p>
+          <p className="text-2xl font-bold text-purple-600 mt-1">{correlations.length}</p>
+          <p className="text-[11px] text-slate-500 mt-0.5">
+            Co-located sequences
+          </p>
+        </div>
+      </div>
+
+      {/* Historical Trends & Repair Effectiveness */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+          <h3 className="text-xs font-bold uppercase text-slate-500">
+            Historical Monthly Incident Frequency
+          </h3>
+          {trends.length === 0 ? (
+            <p className="text-xs text-slate-400">No historical incident trend data yet.</p>
+          ) : (
+            <div className="space-y-2">
+              {trends.map((t) => (
+                <div key={t.month} className="flex items-center gap-3 text-xs">
+                  <span className="font-mono w-16 text-slate-600">{t.month}</span>
+                  <div className="flex-1 bg-slate-100 rounded-full h-3 overflow-hidden">
+                    <div
+                      className="bg-blue-600 h-full rounded-full"
+                      style={{ width: `${Math.round((t.incidents / maxTrendInc) * 100)}%` }}
+                    />
+                  </div>
+                  <span className="font-semibold text-slate-800 w-24 text-right">
+                    {t.incidents} inc ({t.reports} rep)
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-2 text-xs">
+          <h3 className="text-xs font-bold uppercase text-slate-500">
+            Repair Effectiveness &amp; Recurrence Monitoring
+          </h3>
+          <div className="grid grid-cols-2 gap-2">
+            <div className="bg-slate-50 p-2.5 rounded-lg">
+              <p className="text-slate-500">Repaired Incidents Tracked</p>
+              <p className="font-bold text-slate-900 text-base">{repairEff.totalRepairedIncidents ?? 0}</p>
+            </div>
+            <div className="bg-emerald-50 p-2.5 rounded-lg">
+              <p className="text-emerald-700">Sustained (No Recurrence)</p>
+              <p className="font-bold text-emerald-900 text-base">{repairEff.sustainedWithoutRecurrence ?? 0}</p>
+            </div>
+            <div className="bg-amber-50 p-2.5 rounded-lg">
+              <p className="text-amber-700">Short-Term Hold (&le;45d)</p>
+              <p className="font-bold text-amber-900 text-base">{repairEff.shortTermHoldCount ?? 0}</p>
+            </div>
+            <div className="bg-slate-50 p-2.5 rounded-lg">
+              <p className="text-slate-500">Avg Days to Recurrence</p>
+              <p className="font-bold text-slate-900 text-base">
+                {repairEff.averageDaysToRecurrence !== null && repairEff.averageDaysToRecurrence !== undefined
+                  ? `${repairEff.averageDaysToRecurrence}d`
+                  : "—"}
+              </p>
+            </div>
+          </div>
+          <p className="text-[11px] text-slate-500">
+            Note: A subsequent complaint after repair does not automatically mean faulty workmanship; it may reflect external stress or an unaddressed subsurface cause.
           </p>
         </div>
       </div>
@@ -499,10 +585,26 @@ export default function AdminHotspots() {
                 className="border border-rose-200 bg-rose-50/40 hover:bg-rose-50 rounded-xl p-4 cursor-pointer transition space-y-2"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-mono text-xs font-bold bg-rose-600 text-white px-2 py-0.5 rounded">
                       {h.hotspotId}
                     </span>
+                    <span
+                      className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
+                        h.priority === "HIGH"
+                          ? "bg-rose-600 text-white"
+                          : h.priority === "MEDIUM"
+                            ? "bg-amber-100 text-amber-900"
+                            : "bg-slate-200 text-slate-800"
+                      }`}
+                    >
+                      {h.priority || "MEDIUM"} PRIORITY ({h.priorityScore ?? 0}/100)
+                    </span>
+                    {h.intervalStats?.frequencyTrend === "ACCELERATING" && (
+                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-purple-100 text-purple-800">
+                        Shortening Intervals ({h.intervalStats.latestIntervalDays}d)
+                      </span>
+                    )}
                     <span className="font-bold text-slate-900">
                       {h.category} — {h.location}
                     </span>
@@ -514,7 +616,39 @@ export default function AdminHotspots() {
                 <p className="text-xs text-slate-700">
                   <strong>Suspected Cause (Hypothesis):</strong> {h.possibleRootCause}
                 </p>
+                {h.priorityReasons?.length > 0 && (
+                  <p className="text-[11px] text-slate-600">
+                    <strong>Priority Basis:</strong> {h.priorityReasons.join(" ")}
+                  </p>
+                )}
                 <p className="text-[11px] text-slate-500">{h.uncertaintyNote}</p>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Cross-Category Root-Cause Correlations */}
+      <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+        <h3 className="font-bold text-slate-900">
+          Cross-Category Root-Cause Correlations ({correlations.length})
+        </h3>
+        {correlations.length === 0 ? (
+          <p className="text-xs text-slate-500">
+            No cross-category co-located incident sequences detected within 45 days.
+          </p>
+        ) : (
+          <div className="space-y-2">
+            {correlations.map((cor) => (
+              <div key={cor.correlationId} className="bg-purple-50 border border-purple-200 rounded-lg p-3 text-xs space-y-1">
+                <p className="font-bold text-purple-950">
+                  {cor.correlationId} · {cor.location} ({cor.daysBetween} day(s) apart)
+                </p>
+                <p className="text-purple-900">{cor.hypothesis}</p>
+                <p className="text-slate-600">
+                  Supporting Cases: {cor.primaryIncident.cases.join(", ")} → {cor.secondaryIncident.cases.join(", ")}
+                </p>
+                <p className="text-[11px] text-purple-700 italic">{cor.uncertaintyNote}</p>
               </div>
             ))}
           </div>
@@ -523,9 +657,22 @@ export default function AdminHotspots() {
 
       {/* Preventive Inspections Panel */}
       <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
-        <h3 className="font-bold text-slate-900">
-          Preventive Inspection Recommendations ({(data?.inspections || []).length})
-        </h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-bold text-slate-900">
+            Preventive Inspection Recommendations ({(data?.inspections || []).length})
+          </h3>
+          <div className="flex flex-wrap gap-2 text-[11px] font-semibold">
+            <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800">
+              Overdue: {inspPerf.overdueCount ?? 0}
+            </span>
+            <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">
+              Completed: {inspPerf.completed ?? 0}
+            </span>
+            <span className="px-2 py-0.5 rounded bg-rose-100 text-rose-800">
+              Recurred Post-Inspection: {inspPerf.recurrenceAfterCompletedCount ?? 0}
+            </span>
+          </div>
+        </div>
         {(data?.inspections || []).length === 0 ? (
           <p className="text-xs text-slate-500">No preventive inspections generated yet.</p>
         ) : (
@@ -536,9 +683,21 @@ export default function AdminHotspots() {
                   <p className="font-bold text-sm text-slate-900">
                     {ins.hotspotId || "HOTSPOT"} · {ins.departmentName} · {ins.location}
                   </p>
-                  <span className="px-2.5 py-0.5 rounded-full font-bold bg-slate-100 text-slate-800">
-                    {ins.status}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    {ins.isOverdue && (
+                      <span className="px-2 py-0.5 rounded-full font-bold bg-rose-600 text-white">
+                        OVERDUE
+                      </span>
+                    )}
+                    {ins.recurrenceAfterInspectionCount > 0 && (
+                      <span className="px-2 py-0.5 rounded-full font-bold bg-amber-100 text-amber-900">
+                        {ins.recurrenceAfterInspectionCount} Recurrence(s) Post-Inspection
+                      </span>
+                    )}
+                    <span className="px-2.5 py-0.5 rounded-full font-bold bg-slate-100 text-slate-800">
+                      {ins.status}
+                    </span>
+                  </div>
                 </div>
                 <p className="text-slate-700"><strong>Suspected Cause:</strong> {ins.possibleRootCause}</p>
                 <p className="text-slate-700"><strong>Recommended Action:</strong> {ins.proposedAction}</p>
@@ -630,6 +789,30 @@ export default function AdminHotspots() {
               ))}
               <p className="text-amber-800 pt-1 italic">{selectedHotspot.uncertaintyNote}</p>
             </div>
+
+            {selectedHotspot.priorityReasons?.length > 0 && (
+              <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 text-xs space-y-1">
+                <p className="font-bold text-slate-800">
+                  Priority: {selectedHotspot.priority} ({selectedHotspot.priorityScore}/100) ·
+                  Intervals: {(selectedHotspot.intervalStats?.intervalsDays || []).join("d, ") || "—"}
+                  {selectedHotspot.intervalStats?.intervalsDays?.length ? "d" : ""} ({selectedHotspot.intervalStats?.frequencyTrend})
+                </p>
+                {selectedHotspot.priorityReasons.map((r, i) => (
+                  <p key={i} className="text-slate-600">• {r}</p>
+                ))}
+              </div>
+            )}
+
+            {selectedHotspot.repairRecords?.length > 0 && (
+              <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-3 text-xs space-y-1">
+                <p className="font-bold text-emerald-950">Repair Effectiveness History</p>
+                {selectedHotspot.repairRecords.map((rr, i) => (
+                  <p key={i} className="text-emerald-900">
+                    • {rr.incidentId} repaired {new Date(rr.repairedAt).toLocaleDateString()} — <strong>{rr.outcome}</strong>: {rr.interpretation}
+                  </p>
+                ))}
+              </div>
+            )}
 
             <div className="space-y-2">
               <h4 className="text-xs font-bold uppercase text-slate-500">

@@ -3,13 +3,8 @@ import Grievance from "../models/Grievance.js";
 import PreventiveInspection from "../models/PreventiveInspection.js";
 
 /**
- * Rule-Based Recurring Hotspots & Possible Root Causes Engine (No AI/LLMs).
- *
- * Distinguishes:
- * A. Same incident: multiple reports of the same issue in the same/nearby location
- *    within `timeWindowDays` without an intervening repair -> grouped under ONE incidentId.
- * B. Recurring incidents: separate incidents on distinct dates (often after earlier repairs)
- *    -> counted as separate incidents; >= `minIncidents` flags a potential hotspot.
+ * Deterministic Rule-Based Recurring Hotspots, Repair Effectiveness,
+ * Cross-Category Correlation & Priority Engine (No AI/LLMs).
  */
 
 function haversineMeters(lat1, lng1, lat2, lng2) {
@@ -39,7 +34,10 @@ function sameOrNearbyLocation(a, b, locationToleranceMeters) {
     typeof bCoords?.lat === "number" &&
     typeof bCoords?.lng === "number"
   ) {
-    return haversineMeters(aCoords.lat, aCoords.lng, bCoords.lat, bCoords.lng) <= locationToleranceMeters;
+    return (
+      haversineMeters(aCoords.lat, aCoords.lng, bCoords.lat, bCoords.lng) <=
+      locationToleranceMeters
+    );
   }
 
   const locA = normalizeText(a.locationKey || a.location);
@@ -122,32 +120,269 @@ function makeShortId(prefix, seed) {
   return `${prefix}-${crypto.createHash("sha1").update(seed).digest("hex").slice(0, 6).toUpperCase()}`;
 }
 
+/**
+ * 1. Historical Analysis: recurrence intervals & shortening-gap detection.
+ */
+function analyzeRecurrenceIntervals(incidents) {
+  if (incidents.length < 2) {
+    return {
+      intervalsDays: [],
+      avgIntervalDays: null,
+      latestIntervalDays: null,
+      isShorteningIntervals: false,
+      frequencyTrend: "INSUFFICIENT_DATA",
+    };
+  }
+
+  const intervalsDays = [];
+  for (let i = 1; i < incidents.length; i++) {
+    const prevT = new Date(incidents[i - 1].firstReportedAt).getTime();
+    const currT = new Date(incidents[i].firstReportedAt).getTime();
+    const days = Math.max(1, Math.round((currT - prevT) / (1000 * 60 * 60 * 24)));
+    intervalsDays.push(days);
+  }
+
+  const avgIntervalDays = Math.round(
+    intervalsDays.reduce((s, d) => s + d, 0) / intervalsDays.length
+  );
+  const latestIntervalDays = intervalsDays[intervalsDays.length - 1];
+  const prevIntervalDays =
+    intervalsDays.length >= 2 ? intervalsDays[intervalsDays.length - 2] : null;
+
+  const isShorteningIntervals =
+    prevIntervalDays !== null && latestIntervalDays <= prevIntervalDays * 0.8;
+
+  let frequencyTrend = "STEADY";
+  if (isShorteningIntervals) {
+    frequencyTrend = "ACCELERATING";
+  } else if (prevIntervalDays !== null && latestIntervalDays >= prevIntervalDays * 1.25) {
+    frequencyTrend = "SLOWING";
+  }
+
+  return {
+    intervalsDays,
+    avgIntervalDays,
+    latestIntervalDays,
+    isShorteningIntervals,
+    frequencyTrend,
+  };
+}
+
+/**
+ * 2. Repair Effectiveness: measure whether prior repairs prevented recurrence
+ *    without assuming every subsequent issue means the repair failed.
+ */
+function evaluateRepairEffectivenessForGroup(incidents) {
+  const repairRecords = [];
+
+  for (let i = 0; i < incidents.length; i++) {
+    const inc = incidents[i];
+    if (!inc.repaired) continue;
+
+    const repairDate = new Date(inc.repairedAt || inc.lastReportedAt || inc.firstReportedAt);
+    const nextInc = incidents[i + 1] || null;
+    const daysUntilNext = nextInc
+      ? Math.max(
+          1,
+          Math.round(
+            (new Date(nextInc.firstReportedAt).getTime() - repairDate.getTime()) /
+              (1000 * 60 * 60 * 24)
+          )
+        )
+      : null;
+
+    let outcome = "EFFECTIVE_SO_FAR";
+    let interpretation =
+      "No subsequent similar incident observed after this repair.";
+
+    if (daysUntilNext !== null) {
+      if (daysUntilNext <= 45) {
+        outcome = "SHORT_TERM_HOLD";
+        interpretation = `Similar issue returned ${daysUntilNext} day(s) after repair; may indicate a temporary patch or an unaddressed deeper cause (not proof of faulty workmanship alone).`;
+      } else if (daysUntilNext <= 180) {
+        outcome = "RECURRED_AFTER_REPAIR";
+        interpretation = `Similar issue returned ${daysUntilNext} day(s) after repair; suggests recurring stress or ageing infrastructure.`;
+      } else {
+        outcome = "EFFECTIVE_LONG_TERM";
+        interpretation = `Repair held for ${daysUntilNext} day(s) before a new incident occurred.`;
+      }
+    }
+
+    repairRecords.push({
+      incidentId: inc.incidentId,
+      repairedAt: repairDate,
+      departmentName: inc.departmentName,
+      daysUntilNextIncident: daysUntilNext,
+      nextIncidentId: nextInc?.incidentId || null,
+      outcome,
+      interpretation,
+    });
+  }
+
+  return repairRecords;
+}
+
+/**
+ * 4. Hotspot Prioritisation: explainable LOW / MEDIUM / HIGH score.
+ */
+export function computeHotspotPriority({
+  distinctIncidentCount,
+  repairRecords = [],
+  intervalStats = {},
+  hasHighOrUrgent = false,
+  hasSensitive = false,
+}) {
+  let score = 0;
+  const reasons = [];
+
+  if (distinctIncidentCount >= 4) {
+    score += 35;
+    reasons.push(`High recurrence frequency (${distinctIncidentCount} distinct incidents).`);
+  } else if (distinctIncidentCount === 3) {
+    score += 25;
+    reasons.push("3 distinct recurring incidents recorded.");
+  } else {
+    score += 10;
+    reasons.push(`${distinctIncidentCount} distinct incidents recorded.`);
+  }
+
+  const shortHoldCount = repairRecords.filter((r) => r.outcome === "SHORT_TERM_HOLD").length;
+  const recurredCount = repairRecords.filter((r) =>
+    ["SHORT_TERM_HOLD", "RECURRED_AFTER_REPAIR"].includes(r.outcome)
+  ).length;
+
+  if (shortHoldCount > 0) {
+    score += 25;
+    reasons.push(
+      `${shortHoldCount} repair(s) followed by recurrence within 45 days (short-term hold).`
+    );
+  } else if (recurredCount > 0) {
+    score += 15;
+    reasons.push(`${recurredCount} repair(s) experienced subsequent recurrence.`);
+  }
+
+  if (intervalStats.isShorteningIntervals) {
+    score += 20;
+    reasons.push(
+      `Time gaps between incidents are shortening (latest interval ${intervalStats.latestIntervalDays}d).`
+    );
+  } else if (
+    typeof intervalStats.latestIntervalDays === "number" &&
+    intervalStats.latestIntervalDays <= 30
+  ) {
+    score += 15;
+    reasons.push(`Recent recurrence within ${intervalStats.latestIntervalDays} days.`);
+  }
+
+  if (hasHighOrUrgent || hasSensitive) {
+    score += 20;
+    reasons.push("Includes HIGH/URGENT or safety-sensitive grievances.");
+  }
+
+  const priority = score >= 65 ? "HIGH" : score >= 35 ? "MEDIUM" : "LOW";
+  return { priority, priorityScore: Math.min(100, score), priorityReasons: reasons };
+}
+
+/**
+ * 3. Root-Cause Correlation: detect cross-category sequences at the same/nearby location.
+ */
+function correlateCrossCategoryIncidents(
+  incidentGroups,
+  locationToleranceMeters = 300,
+  correlationWindowDays = 45
+) {
+  const correlations = [];
+  const seenPairs = new Set();
+
+  const sorted = [...incidentGroups].sort(
+    (a, b) => new Date(a.firstReportedAt) - new Date(b.firstReportedAt)
+  );
+
+  for (let i = 0; i < sorted.length; i++) {
+    for (let j = i + 1; j < sorted.length; j++) {
+      const first = sorted[i];
+      const second = sorted[j];
+      if (normalizeText(first.category) === normalizeText(second.category)) continue;
+
+      const diffDays = Math.round(
+        (new Date(second.firstReportedAt).getTime() -
+          new Date(first.firstReportedAt).getTime()) /
+          (1000 * 60 * 60 * 24)
+      );
+      if (diffDays < 0 || diffDays > correlationWindowDays) continue;
+
+      if (!sameOrNearbyLocation(first, second, locationToleranceMeters)) continue;
+
+      const pairKey = `${first.incidentId}::${second.incidentId}`;
+      if (seenPairs.has(pairKey)) continue;
+      seenPairs.add(pairKey);
+
+      const cat1 = first.category.toLowerCase();
+      const cat2 = second.category.toLowerCase();
+      let hypothesis = `Co-located sequence: ${first.category} followed by ${second.category} within ${diffDays} day(s); inspect for shared infrastructure impact.`;
+
+      if (cat1.includes("water") && cat2.includes("road")) {
+        hypothesis = `Possible subsurface correlation: Water Supply incident (${first.incidentId}) occurred ${diffDays} day(s) before Road/Pothole damage (${second.incidentId}) at the same locality — underground leakage may have weakened the roadbed.`;
+      } else if (cat1.includes("drain") && (cat2.includes("road") || cat2.includes("health"))) {
+        hypothesis = `Possible drainage correlation: Drainage issue (${first.incidentId}) preceded ${second.category} (${second.incidentId}) by ${diffDays} day(s) — waterlogging or overflow may be a contributing factor.`;
+      } else if (
+        (cat1.includes("electric") && cat2.includes("forest")) ||
+        (cat1.includes("forest") && cat2.includes("electric"))
+      ) {
+        hypothesis = `Possible overhead utility correlation: ${first.category} (${first.incidentId}) and ${second.category} (${second.incidentId}) occurred within ${diffDays} day(s) at the same site.`;
+      }
+
+      correlations.push({
+        correlationId: makeShortId("COR", pairKey),
+        location: first.location,
+        daysBetween: diffDays,
+        primaryIncident: {
+          incidentId: first.incidentId,
+          category: first.category,
+          date: first.firstReportedAt,
+          cases: first.grievances.map((g) => g.referenceNumber),
+        },
+        secondaryIncident: {
+          incidentId: second.incidentId,
+          category: second.category,
+          date: second.firstReportedAt,
+          cases: second.grievances.map((g) => g.referenceNumber),
+        },
+        hypothesis,
+        uncertaintyNote:
+          "Statistical/temporal co-location only — field engineering verification is required to confirm causation.",
+      });
+    }
+  }
+
+  return correlations;
+}
+
 export async function analyzeRecurringHotspots(options = {}) {
   const timeWindowDays = Math.max(1, Number(options.timeWindowDays ?? 7));
   const locationToleranceMeters = Math.max(50, Number(options.locationToleranceMeters ?? 300));
   const minIncidents = Math.max(2, Number(options.minIncidents ?? 3));
+  const now = new Date();
 
   const grievances = await Grievance.find({
     status: { $ne: "DRAFT" },
   })
     .select(
-      "referenceNumber category categoryId subcategory description location locationKey taluka coordinates status assignedDepartmentName createdAt originalSubmittedAt repairedAt resolution"
+      "referenceNumber category categoryId subcategory description location locationKey taluka coordinates status priority sensitive assignedDepartmentName createdAt originalSubmittedAt repairedAt resolution"
     )
     .sort({ originalSubmittedAt: 1, createdAt: 1 })
     .lean();
 
-  // Step 1: Group grievances by category + nearby location (GPS tolerance or normalized locality)
+  // Step 1: Spatial clustering by category + locality/GPS
   const spatialClusters = [];
 
   for (const g of grievances) {
     const gDate = g.originalSubmittedAt || g.createdAt;
-    if (!gDate) continue; // Gracefully skip missing dates if any
+    if (!gDate) continue;
 
     const catKey = normalizeText(g.categoryId || g.category || "OTHER").toUpperCase();
     const locNorm = normalizeText(g.locationKey || g.location);
-    if (!locNorm && typeof g.coordinates?.lat !== "number") {
-      continue; // Never invent missing locations
-    }
+    if (!locNorm && typeof g.coordinates?.lat !== "number") continue;
 
     let targetCluster = null;
     for (const cluster of spatialClusters) {
@@ -159,11 +394,7 @@ export async function analyzeRecurringHotspots(options = {}) {
     }
 
     if (!targetCluster) {
-      spatialClusters.push({
-        catKey,
-        anchor: g,
-        items: [g],
-      });
+      spatialClusters.push({ catKey, anchor: g, items: [g] });
     } else {
       targetCluster.items.push(g);
     }
@@ -172,10 +403,11 @@ export async function analyzeRecurringHotspots(options = {}) {
   const incidentGroups = [];
   const singleIncidentClusters = [];
   const recurringHotspots = [];
+  const allRepairRecords = [];
   const mapMarkers = [];
   let unmappedCount = 0;
 
-  // Step 2: Within each (category, locality) cluster, group reports into distinct incidents
+  // Step 2: Temporal episode grouping & per-cluster analysis
   for (const cluster of spatialClusters) {
     const items = cluster.items.sort(
       (a, b) =>
@@ -197,7 +429,6 @@ export async function analyzeRecurringHotspots(options = {}) {
         ["RESOLVED", "CLOSED"].includes(prev.status) ||
         Boolean(prev.repairedAt || prev.resolution?.resolvedAt);
 
-      // Same incident if within timeWindowDays AND previous report wasn't already repaired
       if (diffDays <= timeWindowDays && !prevWasRepaired) {
         currentEpisode.push(curr);
       } else {
@@ -215,7 +446,6 @@ export async function analyzeRecurringHotspots(options = {}) {
     );
     const coords = validCoordItem ? validCoordItem.coordinates : null;
 
-    // Record each distinct incident
     const formattedIncidents = episodes.map((ep, idx) => {
       const first = ep[0];
       const last = ep[ep.length - 1];
@@ -248,6 +478,7 @@ export async function analyzeRecurringHotspots(options = {}) {
           date: c.originalSubmittedAt || c.createdAt,
           description: c.description || "",
           status: c.status,
+          priority: c.priority || "MEDIUM",
           location: c.location,
           departmentName: c.assignedDepartmentName || "",
           repairedAt: c.repairedAt || c.resolution?.resolvedAt || null,
@@ -256,6 +487,9 @@ export async function analyzeRecurringHotspots(options = {}) {
       incidentGroups.push(incObj);
       return incObj;
     });
+
+    const repairRecords = evaluateRepairEffectivenessForGroup(formattedIncidents);
+    allRepairRecords.push(...repairRecords);
 
     if (episodes.length === 1 && items.length >= 2) {
       singleIncidentClusters.push({
@@ -287,6 +521,14 @@ export async function analyzeRecurringHotspots(options = {}) {
         subcategory: sample.subcategory,
         descriptions: items.map((x) => x.description || ""),
       });
+      const intervalStats = analyzeRecurrenceIntervals(formattedIncidents);
+      const priorityInfo = computeHotspotPriority({
+        distinctIncidentCount: episodes.length,
+        repairRecords,
+        intervalStats,
+        hasHighOrUrgent: items.some((x) => ["HIGH", "URGENT"].includes(x.priority)),
+        hasSensitive: items.some((x) => Boolean(x.sensitive)),
+      });
 
       const departmentName =
         sample.assignedDepartmentName || ruleResult.defaultDepartment;
@@ -308,6 +550,11 @@ export async function analyzeRecurringHotspots(options = {}) {
         episodeCount: episodes.length,
         distinctIncidentCount: episodes.length,
         patternType: "RECURRING_HOTSPOT",
+        priority: priorityInfo.priority,
+        priorityScore: priorityInfo.priorityScore,
+        priorityReasons: priorityInfo.priorityReasons,
+        intervalStats,
+        repairRecords,
         possibleRootCause,
         possibleRootCauses: ruleResult.causes,
         uncertaintyNote,
@@ -347,6 +594,9 @@ export async function analyzeRecurringHotspots(options = {}) {
             coordinates: coords,
             distinctIncidentCount: episodes.length,
             possibleRootCauses: ruleResult.causes,
+            priority: priorityInfo.priority,
+            priorityScore: priorityInfo.priorityScore,
+            priorityReasons: priorityInfo.priorityReasons,
             citedCaseIds: items.map((c) => c.referenceNumber),
             incidentDates: formattedIncidents.map((inc) => inc.firstReportedAt),
           },
@@ -355,11 +605,12 @@ export async function analyzeRecurringHotspots(options = {}) {
       );
     }
 
-    // Build map markers using ONLY real coordinates (never invent coordinates)
     if (coords) {
       const isHotspot = episodes.length >= minIncidents;
       mapMarkers.push({
-        id: isHotspot ? makeShortId("HSP", `${cluster.catKey}::${normalizeText(locLabel)}`) : formattedIncidents[0].incidentId,
+        id: isHotspot
+          ? makeShortId("HSP", `${cluster.catKey}::${normalizeText(locLabel)}`)
+          : formattedIncidents[0].incidentId,
         type: isHotspot ? "HOTSPOT" : "INCIDENT",
         lat: coords.lat,
         lng: coords.lng,
@@ -373,10 +624,40 @@ export async function analyzeRecurringHotspots(options = {}) {
     }
   }
 
-  const inspections = await PreventiveInspection.find().sort({ createdAt: -1 }).lean();
+  // Sort hotspots by priorityScore descending
+  recurringHotspots.sort((a, b) => b.priorityScore - a.priorityScore);
 
-  // Add pending inspection markers where coordinates exist
-  for (const ins of inspections) {
+  // Step 3: Cross-category correlations
+  const crossCategoryCorrelations = correlateCrossCategoryIncidents(
+    incidentGroups,
+    locationToleranceMeters,
+    45
+  );
+
+  // Step 4: Inspection monitoring & overdue/post-inspection recurrence tracking
+  const rawInspections = await PreventiveInspection.find().sort({ createdAt: -1 }).lean();
+  const inspections = rawInspections.map((ins) => {
+    const isScheduledOverdue =
+      ins.status === "SCHEDULED" &&
+      ins.scheduledFor &&
+      new Date(ins.scheduledFor).getTime() < now.getTime();
+    const isApprovedUnscheduledOverdue =
+      ins.status === "APPROVED" &&
+      ins.reviewedAt &&
+      (now.getTime() - new Date(ins.reviewedAt).getTime()) / (1000 * 60 * 60 * 24) > 7;
+    const isOverdue = Boolean(isScheduledOverdue || isApprovedUnscheduledOverdue);
+
+    let recurrenceAfterInspectionCount = 0;
+    if (ins.status === "COMPLETED" && ins.completedAt) {
+      const compTime = new Date(ins.completedAt).getTime();
+      recurrenceAfterInspectionCount = incidentGroups.filter(
+        (inc) =>
+          normalizeText(`${inc.categoryId || inc.category}::${inc.location}`) ===
+            normalizeText(ins.hotspotKey) &&
+          new Date(inc.firstReportedAt).getTime() > compTime
+      ).length;
+    }
+
     if (
       ["PROPOSED", "APPROVED", "SCHEDULED"].includes(ins.status) &&
       typeof ins.coordinates?.lat === "number" &&
@@ -392,14 +673,71 @@ export async function analyzeRecurringHotspots(options = {}) {
         status: ins.status,
       });
     }
-  }
 
-  // Analytics summary
+    return {
+      ...ins,
+      isOverdue,
+      recurrenceAfterInspectionCount,
+    };
+  });
+
+  // Step 5: Historical monthly trends, repair effectiveness & inspection performance summaries
+  const monthlyMap = new Map();
+  for (const inc of incidentGroups) {
+    const d = new Date(inc.firstReportedAt);
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    const entry = monthlyMap.get(key) || { month: key, incidents: 0, reports: 0 };
+    entry.incidents += 1;
+    entry.reports += inc.reportCount;
+    monthlyMap.set(key, entry);
+  }
+  const historicalTrends = [...monthlyMap.values()].sort((a, b) =>
+    a.month.localeCompare(b.month)
+  );
+
+  const sustainedRepairs = allRepairRecords.filter((r) =>
+    ["EFFECTIVE_SO_FAR", "EFFECTIVE_LONG_TERM"].includes(r.outcome)
+  ).length;
+  const recurredRepairs = allRepairRecords.filter((r) =>
+    ["SHORT_TERM_HOLD", "RECURRED_AFTER_REPAIR"].includes(r.outcome)
+  ).length;
+  const daysArr = allRepairRecords
+    .map((r) => r.daysUntilNextIncident)
+    .filter((d) => typeof d === "number");
+
+  const repairEffectivenessSummary = {
+    totalRepairedIncidents: allRepairRecords.length,
+    sustainedWithoutRecurrence: sustainedRepairs,
+    recurredAfterRepair: recurredRepairs,
+    shortTermHoldCount: allRepairRecords.filter((r) => r.outcome === "SHORT_TERM_HOLD").length,
+    averageDaysToRecurrence: daysArr.length
+      ? Math.round(daysArr.reduce((s, d) => s + d, 0) / daysArr.length)
+      : null,
+    sustainedRatePercent: allRepairRecords.length
+      ? Math.round((sustainedRepairs / allRepairRecords.length) * 100)
+      : null,
+  };
+
+  const inspectionPerformance = {
+    total: inspections.length,
+    proposed: inspections.filter((i) => i.status === "PROPOSED").length,
+    approved: inspections.filter((i) => i.status === "APPROVED").length,
+    scheduled: inspections.filter((i) => i.status === "SCHEDULED").length,
+    completed: inspections.filter((i) => i.status === "COMPLETED").length,
+    rejected: inspections.filter((i) => ["REJECTED", "DISMISSED"].includes(i.status)).length,
+    overdueCount: inspections.filter((i) => i.isOverdue).length,
+    recurrenceAfterCompletedCount: inspections.filter(
+      (i) => i.recurrenceAfterInspectionCount > 0
+    ).length,
+  };
+
   const locationCounts = new Map();
   const categoryCounts = new Map();
+  const departmentCounts = new Map();
   for (const inc of incidentGroups) {
     locationCounts.set(inc.location, (locationCounts.get(inc.location) || 0) + 1);
     categoryCounts.set(inc.category, (categoryCounts.get(inc.category) || 0) + 1);
+    departmentCounts.set(inc.departmentName, (departmentCounts.get(inc.departmentName) || 0) + 1);
   }
 
   const topLocations = [...locationCounts.entries()]
@@ -412,23 +750,34 @@ export async function analyzeRecurringHotspots(options = {}) {
     .slice(0, 5)
     .map(([category, incidents]) => ({ category, incidents }));
 
-  const pendingInspectionsCount = inspections.filter((i) =>
-    ["PROPOSED", "APPROVED", "SCHEDULED"].includes(i.status)
-  ).length;
+  const topDepartments = [...departmentCounts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 5)
+    .map(([department, incidents]) => ({ department, incidents }));
 
   return {
     config: { timeWindowDays, locationToleranceMeters, minIncidents },
     summary: {
       totalHotspots: recurringHotspots.length,
+      highPriorityHotspots: recurringHotspots.filter((h) => h.priority === "HIGH").length,
       totalDistinctIncidents: incidentGroups.length,
       singleIncidentClustersCount: singleIncidentClusters.length,
-      pendingInspectionsCount,
+      pendingInspectionsCount:
+        inspectionPerformance.proposed +
+        inspectionPerformance.approved +
+        inspectionPerformance.scheduled,
       topLocations,
       topCategories,
+      topDepartments,
       unmappedCount,
     },
+    historicalTrends,
+    repairEffectivenessSummary,
+    inspectionPerformance,
+    crossCategoryCorrelations,
     recentAlerts: recurringHotspots.slice(0, 5).map((h) => ({
       hotspotId: h.hotspotId,
+      priority: h.priority,
       category: h.category,
       location: h.location,
       distinctIncidentCount: h.distinctIncidentCount,
